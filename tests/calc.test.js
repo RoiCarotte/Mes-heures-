@@ -216,3 +216,10 @@ test('indemnités repas et déplacement : ajoutées au net, sans cotisations ni 
   // une absence ne donne pas d'indemnité
   assert.equal(period([{ ...days[0], absence: { type: 'conge' } }], hist).allow, 0);
 });
+
+test('numéro de version identique dans app.js et sw.js', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const app = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8').match(/const VERSION = (\d+)/)[1];
+  const sw = fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8').match(/mes-heures-v(\d+)/)[1];
+  assert.equal(app, sw);
+});
