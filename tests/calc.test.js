@@ -1,0 +1,158 @@
+// node --test tests/
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const C = require('../calc.js');
+
+const S = (o = {}) => [{ from: '', rate: 15, tax: 0, mode: 'reel', ...o }];
+const stop = (arr, dep, pause = 0, type = 'chantier') => ({ type, name: '', arr, dep, pause });
+const A = date => ({ date, leave: '06:30', stops: [stop('07:15', '16:30', 60)], back: '17:20' });
+const Bday = date => ({ date, leave: '06:30', stops: [stop('07:15', '11:30', 60), stop('12:00', '16:30')], back: '17:20' });
+const MON = '2026-03-09'; // semaine du 9 au 15 mars 2026, sans jour férié
+const week = (make, n = 5, start = MON) => Array.from({ length: n }, (_, i) => make(C.addDays(start, i)));
+const eur = n => Math.round(n * 100) / 100;
+const period = (days, hist, from = MON, to = C.addDays(MON, 6), month = false) => C.totals(C.computeAll(days, hist), from, to, hist, month);
+const day = (d, hist = S()) => C.computeAll([d], hist)[0];
+
+test('1. journée A', () => {
+  const r = day(A(MON));
+  assert.equal(C.fmtDur(r.work), '8 h 15');
+  assert.equal(C.fmtDur(r.home), '1 h 35');
+  assert.equal(C.fmtDur(r.total), '9 h 50');
+});
+
+test('2. journée B', () => {
+  const r = day(Bday(MON));
+  assert.equal(C.fmtDur(r.work), '7 h 45');
+  assert.equal(C.fmtDur(r.inter), '0 h 30');
+  assert.equal(C.fmtDur(r.counted), '8 h 15');
+  assert.equal(C.fmtDur(r.total), '9 h 50');
+});
+
+test('3. cinq journées A', () => {
+  const T = period(week(A), S());
+  assert.equal(C.fmtDur(T.counted), '41 h 15');
+  assert.equal(C.fmtDur(T.ot1), '6 h 15');
+  assert.equal(T.ot2, 0);
+  assert.equal(C.fmtDur(T.home), '7 h 55');
+  assert.equal(eur(T.brut), 760.94);
+  assert.equal(eur(T.net), 606.79);
+});
+
+test('4. cinq journées B = mêmes montants', () => {
+  const T = period(week(Bday), S());
+  assert.equal(eur(T.brut), 760.94);
+  assert.equal(eur(T.net), 606.79);
+});
+
+test('5. six journées A', () => {
+  const T = period(week(A, 6), S());
+  assert.equal(C.fmtDur(T.counted), '49 h 30');
+  assert.equal(C.fmtDur(T.ot1), '8 h 00');
+  assert.equal(C.fmtDur(T.ot2), '6 h 30');
+  assert.equal(eur(T.brut), 963.75);
+});
+
+test('6. route domicile comptée dans les heures sup', () => {
+  const T = period(week(A), S({ homeInOT: true }));
+  assert.equal(C.fmtDur(T.counted + T.home), '49 h 10');
+  assert.equal(eur(T.brut), 813.75);
+});
+
+test('7. mensualisé, seule semaine du mois', () => {
+  const T = period(week(A), S({ mode: 'mensualise' }), '2026-03-01', '2026-03-31', true);
+  assert.equal(eur(T.brut), 2510.99);
+  assert.equal(eur(T.net), 1971.82);
+  const T5 = period(week(A), S({ mode: 'mensualise', tax: 5 }), '2026-03-01', '2026-03-31', true);
+  assert.equal(eur(T5.netAfter), 1878.47);
+  // la semaine n'affiche que les ajouts
+  const W = period(week(A), S({ mode: 'mensualise' }));
+  assert.equal(W.base, 0);
+  assert.equal(eur(W.brut), eur(118.75 + 117.1875));
+});
+
+test('8. entreprise puis chantier', () => {
+  const d = { date: MON, leave: '06:30', stops: [stop('07:00', '07:15', 0, 'entreprise'), stop('08:00', '12:00')], back: '13:00' };
+  const T = period([d], S());
+  assert.equal(C.fmtDur(T.counted), '5 h 00');
+  assert.equal(C.fmtDur(T.home), '1 h 30');
+  assert.equal(eur(T.brut), 97.5);
+  // sans payer le trajet domicile-entreprise : seuls 30 min (aller) ne sont pas payées
+  assert.equal(eur(period([d], S({ payHomeCompany: false })).brut), 90);
+});
+
+test('9. dimanche', () => {
+  const d = { date: '2026-03-15', leave: '07:30', stops: [stop('08:00', '12:00')], back: '12:30' };
+  assert.equal(eur(period([d], S()).brut), 105);
+  const T = period([d], S({ majoMode: 'repos' }));
+  assert.equal(eur(T.brut), 75);
+  assert.equal(C.fmtDur(T.repos), '2 h 00');
+});
+
+test('10. mardi soir (nuit)', () => {
+  const d = { date: '2026-03-10', leave: '19:30', stops: [stop('20:00', '23:00')], back: '23:30' };
+  const T = period([d], S());
+  assert.equal(eur(T.brut), 75);
+  assert.equal(C.fmtDur(T.night), '2 h 00');
+});
+
+test('11. semaine à cheval : heures sup en octobre', () => {
+  const res = C.computeAll(week(A, 5, '2026-09-28'), S());
+  const sep = C.totals(res, '2026-09-01', '2026-09-31', S(), true);
+  const oct = C.totals(res, '2026-10-01', '2026-10-31', S(), true);
+  assert.equal(sep.ot1 + sep.ot2, 0);
+  assert.equal(C.fmtDur(oct.ot1), '6 h 15');
+  assert.equal(C.fmtDur(oct.counted), '16 h 30'); // jeudi 1er + vendredi 2
+});
+
+test('passage de minuit samedi → dimanche, pause déduite', () => {
+  const d = { date: '2026-03-14', leave: '20:00', stops: [stop('21:00', '03:00', 30)], back: '04:00' };
+  const r = day(d);
+  assert.equal(r.status, 'ok');
+  assert.equal(C.fmtDur(r.counted), '5 h 30');
+  assert.equal(C.fmtDur(r.home), '2 h 00');
+  assert.equal(r.night, 150); // samedi 21 h-24 h moins 30 min de pause
+  assert.equal(r.specialNight, 180); // dimanche 0 h-3 h : 50 % + 10 %
+  assert.equal(eur(r.rest), 158.25);
+});
+
+test('jours fériés : Pâques et 1er mai', () => {
+  assert.equal(C.easter(2026), '2026-04-05');
+  assert.equal(C.easter(2027), '2027-03-28');
+  assert.equal(C.kindOf('2026-04-06'), 'F'); // lundi de Pâques
+  assert.equal(C.kindOf('2026-05-14'), 'F'); // Ascension
+  assert.equal(C.kindOf('2026-05-01'), 'M');
+  assert.equal(C.kindOf('2026-03-10'), '');
+  const d = { date: '2026-05-01', leave: '07:30', stops: [stop('08:00', '12:00')], back: '12:30' };
+  assert.equal(eur(period([d], S(), '2026-05-01', '2026-05-01').brut), 135); // 75 + 4 h × 15 × 100 %
+});
+
+test('journée incomplète ou incohérente : non comptée mais signalée', () => {
+  const inc = { ...A(MON), back: '' };
+  const bad = { date: C.addDays(MON, 1), leave: '06:30', stops: [stop('07:15', '07:30', 60)], back: '08:00' };
+  const T = period([inc, bad, A(C.addDays(MON, 2))], S());
+  assert.equal(T.days, 1);
+  assert.equal(T.skipped, 2);
+  assert.match(day(inc).problems[0], /arrivée maison/);
+  assert.equal(day(bad).status, 'incoherent');
+});
+
+test('changement de taux avec date d\'effet', () => {
+  const hist = [{ from: '', rate: 15, tax: 0, mode: 'reel' }, { from: '2026-03-12', rate: 20, tax: 0, mode: 'reel' }];
+  const T = period(week(A), hist);
+  // lun-mer à 15 €, jeu-ven à 20 €, heures sup (vendredi) à 20 €
+  assert.equal(eur(T.brut), eur(3 * 590 / 60 * 15 + 2 * 590 / 60 * 20 + 6.25 * 20 * 0.25));
+  assert.equal(C.settingsAt(hist, '2026-03-11').rate, 15);
+});
+
+test('plafond annuel heures sup exonérées', () => {
+  const hist = S({ tax: 10, otTaxCap: 50 });
+  const T = period(week(A), hist);
+  const otNet = 117.1875 * 0.8931;
+  assert.equal(eur(T.tax), eur(0.1 * (643.75 * 0.78 + otNet - 50)));
+});
+
+test('format des durées', () => {
+  assert.equal(C.fmtDur(510), '8 h 30');
+  assert.equal(C.fmtDur(5), '0 h 05');
+  assert.equal(C.parseNum('15,5'), 15.5);
+});

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1d4ed8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Mes heures">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>Mes heures</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="setup">
+  <main>
+    <section id="today" hidden>
+      <div class="period-head">
+        <button type="button" data-day="-1" aria-label="Jour précédent">‹</button>
+        <h1 id="dateLabel"></h1>
+        <button type="button" data-day="1" aria-label="Jour suivant">›</button>
+      </div>
+      <label class="field">Date (rattachée au départ maison)<input type="date" id="date"></label>
+      <div id="editor"></div>
+      <div id="summary" class="card" aria-live="polite"></div>
+    </section>
+
+    <section id="history" hidden>
+      <h1>Historique</h1>
+      <ul id="historyList"></ul>
+    </section>
+
+    <section id="totals" hidden>
+      <h1>Totaux</h1>
+      <div class="card">
+        <div class="period-head">
+          <button type="button" data-week="-1" aria-label="Semaine précédente">‹</button>
+          <h2 id="weekLabel"></h2>
+          <button type="button" data-week="1" aria-label="Semaine suivante">›</button>
+        </div>
+        <div id="weekBody"></div>
+      </div>
+      <div class="card">
+        <div class="period-head">
+          <button type="button" data-month="-1" aria-label="Mois précédent">‹</button>
+          <h2 id="monthLabel"></h2>
+          <button type="button" data-month="1" aria-label="Mois suivant">›</button>
+        </div>
+        <div id="monthBody"></div>
+      </div>
+    </section>
+
+    <section id="settings">
+      <h1 class="only-setup">Bienvenue</h1>
+      <p class="only-setup">Indiquez votre salaire pour commencer. Tout reste modifiable ensuite dans Réglages. Vos données restent uniquement sur ce téléphone.</p>
+      <h1 class="no-setup">Réglages</h1>
+      <form id="settingsForm" class="card" novalidate>
+        <h2>Paie</h2>
+        <label class="field">Salaire horaire brut (€) *<input name="rate" inputmode="decimal" autocomplete="off" placeholder="ex. 15,20"></label>
+        <label class="field">Taux de prélèvement à la source (%)<input name="tax" inputmode="decimal" autocomplete="off" placeholder="0"></label>
+        <fieldset class="plain">
+          <legend>Mode de salaire</legend>
+          <label class="check"><input type="radio" name="mode" value="mensualise"> Mensualisé : 151,67 h × taux + route, heures sup et majorations</label>
+          <label class="check"><input type="radio" name="mode" value="reel"> Heures réelles : heures comptées × taux + les mêmes ajouts</label>
+        </fieldset>
+        <details class="no-setup">
+          <summary>Route, heures sup, majorations, net</summary>
+          <h3>Route</h3>
+          <label class="check"><input type="checkbox" name="homeInOT"> Compter la route domicile dans les heures sup</label>
+          <label class="check"><input type="checkbox" name="payHomeCompany"> Payer le trajet domicile-entreprise</label>
+          <h3>Heures supplémentaires (par semaine)</h3>
+          <div class="two">
+            <label class="field">Seuil (h)<input name="otThreshold" inputmode="decimal"></label>
+            <label class="field">Heures à la 1re majoration<input name="otBand" inputmode="decimal"></label>
+            <label class="field">1re majoration (%)<input name="ot1" inputmode="decimal"></label>
+            <label class="field">Ensuite (%)<input name="ot2" inputmode="decimal"></label>
+          </div>
+          <h3>Nuit, dimanche, jours fériés</h3>
+          <div class="two">
+            <label class="field">Nuit 21 h – 6 h (%)<input name="night" inputmode="decimal"></label>
+            <label class="field">Dimanche, férié (%)<input name="sunday" inputmode="decimal"></label>
+            <label class="field">1er mai (%)<input name="mayDay" inputmode="decimal"></label>
+            <label class="field">Nuit dim./férié, en plus (%)<input name="nightExtra" inputmode="decimal"></label>
+          </div>
+          <label class="field">Ces majorations sont
+            <select name="majoMode"><option value="salaire">Payées en salaire</option><option value="repos">Prises en repos</option></select>
+          </label>
+          <h3>Net approximatif</h3>
+          <div class="two">
+            <label class="field">Cotisations (%)<input name="cotis" inputmode="decimal"></label>
+            <label class="field">Réduction heures sup (%)<input name="otReduction" inputmode="decimal"></label>
+            <label class="field">Plafond heures sup non imposables (€ net/an)<input name="otTaxCap" inputmode="decimal"></label>
+            <label class="field">Retenues fixes du mois (€)<input name="fixedDeductions" inputmode="decimal"></label>
+          </div>
+          <button type="button" id="calibToggle" class="secondary">Régler avec ma fiche de paie</button>
+          <div id="calib" hidden>
+            <p class="small">Prenez une fiche de paie d'un mois <strong>sans heures sup</strong>.</p>
+            <div class="two">
+              <label class="field">Brut du mois (€)<input id="calBrut" inputmode="decimal"></label>
+              <label class="field">Net avant impôt (€)<input id="calNet" inputmode="decimal"></label>
+            </div>
+            <button type="button" id="calibBtn">Calculer mon taux</button>
+            <p id="calibMsg" role="status"></p>
+          </div>
+        </details>
+        <label class="field no-setup">Date d'effet<input type="date" name="from"></label>
+        <p class="small no-setup">Les journées avant cette date gardent les anciens réglages. Base mensualisée et retenues fixes : réglages en vigueur le 1er du mois.</p>
+        <p id="settingsMsg" class="msg" role="status"></p>
+        <button type="submit" class="wide">Enregistrer</button>
+      </form>
+
+      <div class="card no-setup">
+        <h2>Réglages enregistrés</h2>
+        <ul id="histList" class="plain-list"></ul>
+      </div>
+
+      <div class="card no-setup">
+        <h2>Export CSV du mois</h2>
+        <label class="field">Mois<input type="month" id="csvMonth"></label>
+        <button type="button" id="csvBtn" class="wide">Exporter le mois</button>
+      </div>
+
+      <div class="card">
+        <h2>Sauvegarde</h2>
+        <p class="small">Vos données ne sont que sur ce téléphone : faites une sauvegarde de temps en temps (Fichiers, Drive, e-mail…).</p>
+        <button type="button" id="backupBtn" class="wide no-setup">Sauvegarder (JSON)</button>
+        <label class="field">Restaurer une sauvegarde<input type="file" id="restoreFile" accept=".json,application/json"></label>
+      </div>
+    </section>
+  </main>
+
+  <nav>
+    <button type="button" data-tab="today">Aujourd'hui</button>
+    <button type="button" data-tab="history">Historique</button>
+    <button type="button" data-tab="totals">Totaux</button>
+    <button type="button" data-tab="settings">Réglages</button>
+  </nav>
+
+  <script src="calc.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
