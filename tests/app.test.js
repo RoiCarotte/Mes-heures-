@@ -144,6 +144,8 @@ test('appli dans le navigateur', async () => {
     // Hors ligne : l'appli se recharge sans réseau
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload(); // la page est maintenant contrôlée par le service worker
+    await page.getByRole('button', { name: 'Réglages' }).click();
+    assert.match(await page.textContent('#version'), /^Version \d+$/);
     await ctx.setOffline(true);
     await page.reload();
     await page.getByRole('button', { name: 'Historique' }).click();

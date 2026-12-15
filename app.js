@@ -464,7 +464,12 @@ $('#restoreFile').addEventListener('change', async e => {
 // ---------- Démarrage ----------
 (async function init() {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    // une nouvelle version vient de s'installer : recharger pour l'afficher (pas au tout premier lancement)
+    if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+  }
+  if (window.caches) caches.keys().then(k => { const v = k.find(x => x.startsWith('mes-heures-v')); if (v) $('#version').textContent = 'Version ' + v.slice(12); });
   const [days, hist] = await Promise.all([
     run(['days'], t => t.objectStore('days').getAll()),
     run(['meta'], t => t.objectStore('meta').get('settings')),
