@@ -10,7 +10,7 @@
     otThreshold: 35, otBand: 8, ot1: 25, ot2: 50,
     night: 50, sunday: 50, mayDay: 100, nightExtra: 10, majoMode: 'salaire', // 'salaire' | 'repos'
     cotis: 22, otReduction: 11.31, otTaxCap: 7500, fixedDeductions: 0,
-    allowMeal: 0, allowNight: 0, allowTrip: 0, // indemnités en € (non soumises), cochées jour par jour
+    allowMeal: 0, allowNight: 0, // indemnités en € (non soumises), cochées jour par jour
   };
   const MONTH_HOURS = 151.67;
   const NIGHT_START = 21 * 60, NIGHT_END = 6 * 60;
@@ -158,14 +158,14 @@
       otYear += r.otNet;
       r.tax = s.tax / 100 * (r.restNet + r.otNet - exempt);
       const ind = r.ind || {};
-      r.meals = ind.meal ? 1 : 0; r.nights = ind.night ? 1 : 0; r.trips = ind.trip ? 1 : 0;
-      r.allow = r.meals * s.allowMeal + r.nights * s.allowNight + r.trips * s.allowTrip;
+      r.meals = ind.meal ? 1 : 0; r.nights = ind.night ? 1 : 0;
+      r.allow = r.meals * s.allowMeal + r.nights * s.allowNight;
     }
     return res;
   }
 
   const SUM_KEYS = ['work', 'inter', 'home', 'counted', 'total', 'ot1', 'ot2', 'night', 'special', 'specialNight',
-    'basePay', 'homePay', 'otBrut1', 'otBrut2', 'otBrut', 'majo', 'repos', 'rest', 'restNet', 'otNet', 'tax', 'allow', 'meals', 'nights', 'trips'];
+    'basePay', 'homePay', 'otBrut1', 'otBrut2', 'otBrut', 'majo', 'repos', 'rest', 'restNet', 'otNet', 'tax', 'allow', 'meals', 'nights'];
 
   // Totaux d'une période [from, to]. isMonth : ajoute la base mensualisée et les retenues fixes.
   function totals(res, from, to, hist, isMonth) {

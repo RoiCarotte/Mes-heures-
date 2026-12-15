@@ -67,7 +67,7 @@ const PAUSES = [0, 15, 30, 45, 60, 90];
 const pauseChips = (v, i) => `<div class="chips" role="group" aria-label="Pause">${PAUSES.map(p =>
   `<button type="button" class="chip" data-pause="${p}" data-i="${i}" aria-pressed="${+v === p}">${p ? p + ' min' : 'Aucune'}</button>`).join('')}</div>`;
 
-const IND = { meal: '🍽️ Panier repas', night: '🛏️ Découcher', trip: '🚗 Indemnité de trajet' };
+const IND = { meal: '🍽️ Panier repas', night: '🛏️ Découcher' };
 const ABS = { conge: '🌴 Congé', maladie: '🤒 Maladie', autre: '📝 Autre' };
 const absText = a => ABS[a.type] + (a.motif ? ' : ' + a.motif : '');
 function nextStep(d) {
@@ -155,7 +155,7 @@ function renderEditor() {
     + placeCard('end', 'Fin de journée', d)
     + `<div class="card"><p class="place-title">Indemnités du jour</p><div class="chips">
       ${Object.entries(IND).map(([k, l]) => `<button type="button" class="chip" data-ind="${k}" aria-pressed="${!!(d.ind || {})[k]}">${l}</button>`).join('')}</div>
-      ${['allowMeal', 'allowNight', 'allowTrip'].every(k => !C.settingsAt(state.hist, d.date)[k]) ? '<p class="small">Montants à indiquer dans Réglages → Indemnités.</p>' : ''}</div>`
+      ${['allowMeal', 'allowNight'].every(k => !C.settingsAt(state.hist, d.date)[k]) ? '<p class="small">Montants à indiquer dans Réglages → Indemnités.</p>' : ''}</div>`
     + note;
   renderLive();
 }
@@ -295,7 +295,7 @@ function periodHtml(T, isMonth, s) {
     T.majo > 0 && ['Majorations nuit, dimanche, férié', eur(T.majo)],
     ['Brut total', eur(T.brut), 'strong'],
     T.deductions > 0 && ['Retenues fixes', '− ' + eur(T.deductions)],
-    T.allow > 0 && ['Indemnités repas et déplacement (non soumises)', '+ ' + eur(T.allow)],
+    T.allow > 0 && ['Indemnités repas et découcher (non soumises)', '+ ' + eur(T.allow)],
     ['Net avant impôt', eur(T.net), 'strong'],
     ['Impôt estimé', '− ' + eur(T.tax)],
     ['Net après impôt', eur(T.netAfter), 'strong'],
@@ -307,7 +307,7 @@ function periodHtml(T, isMonth, s) {
     ['Route domicile', dur(T.home)],
     ['Total', dur(T.total), 'strong'],
     ['Jours travaillés', T.days],
-    T.meals + T.nights + T.trips > 0 && ['Indemnités', `Paniers ${T.meals} · Découchers ${T.nights} · Trajets ${T.trips}`],
+    T.meals + T.nights > 0 && ['Indemnités', `Paniers ${T.meals} · Découchers ${T.nights}`],
     Object.keys(T.absences).length > 0 && ["Jours d'absence", Object.entries(T.absences).map(([k, n]) => `${ABS[k]} ${n}`).join(' · ')],
     [`Heures sup à ${s.ot1} %`, dur(T.ot1)],
     [`Heures sup à ${s.ot2} %`, dur(T.ot2)],

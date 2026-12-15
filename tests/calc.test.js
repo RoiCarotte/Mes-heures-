@@ -203,8 +203,8 @@ test('absence : pas d\'heures, pas signalée incomplète, comptée par motif', (
 });
 
 test('indemnités repas et déplacement : ajoutées au net, sans cotisations ni impôt', () => {
-  const hist = S({ allowMeal: 10.5, allowNight: 50, allowTrip: 4, tax: 10 });
-  const days = week(A).map((d, i) => ({ ...d, ind: { meal: true, night: i < 4, trip: false } }));
+  const hist = S({ allowMeal: 10.5, allowNight: 50, tax: 10 });
+  const days = week(A).map((d, i) => ({ ...d, ind: { meal: true, night: i < 4 } }));
   const T = period(days, hist), T0 = period(week(A), hist);
   assert.equal(T.meals, 5);
   assert.equal(T.nights, 4);
