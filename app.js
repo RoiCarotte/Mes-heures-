@@ -1,6 +1,6 @@
 'use strict';
 const C = window.Calc;
-const VERSION = 14; // même numéro que CACHE dans sw.js (vérifié par les tests)
+const VERSION = 15; // même numéro que CACHE dans sw.js (vérifié par les tests)
 const $ = s => document.querySelector(s);
 const pad = n => String(n).padStart(2, '0');
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -16,7 +16,7 @@ const newDay = date => {
   const y = state.days.get(C.addDays(date, -1)), start = y && y.end === 'deplacement' ? 'deplacement' : 'maison';
   // indemnités : reprend celles du dernier jour travaillé (souvent les mêmes toute la semaine)
   const last = [...state.days.values()].filter(x => x.date < date && !x.absence).sort((a, b) => a.date < b.date ? 1 : -1)[0];
-  return { date, start, end: start, leave: '', stops: [newStop()], back: '', note: '', ind: { ...(last && last.ind), dinner: start === 'deplacement', night: start === 'deplacement' } };
+  return { date, start, end: start, leave: '', stops: [newStop()], back: '', note: '', ind: awayInd(last && last.ind, start === 'deplacement') };
 };
 const unfinished = d => !!d && (!!d.leave || d.stops.some(s => s.arr)) && C.analyzeDay(d, C.DEFAULTS).status === 'incomplete';
 
@@ -68,7 +68,9 @@ const PAUSES = [0, 15, 30, 45, 60, 90];
 const pauseChips = (v, i) => `<div class="chips" role="group" aria-label="Pause">${PAUSES.map(p =>
   `<button type="button" class="chip" data-pause="${p}" data-i="${i}" aria-pressed="${+v === p}">${p ? p + ' min' : 'Aucune'}</button>`).join('')}</div>`;
 
-const IND = { lunch: '🍽️ Repas midi', dinner: '🌙 Repas soir', night: '🛏️ Découcher' };
+const IND = { lunch: '🍽️ Repas midi', dinner: '🌙 Repas soir', night: '🛏️ Découcher', nightParis: '🗼 Découcher Paris' };
+// Nuit sur place : repas soir + découcher (Paris si c'était déjà Paris) ; retour maison : rien de tout ça.
+const awayInd = (ind = {}, on) => on ? { ...ind, dinner: true, night: !ind.nightParis, nightParis: !!ind.nightParis } : { ...ind, dinner: false, night: false, nightParis: false };
 const ABS = { conge: '🌴 Congé', maladie: '🤒 Maladie', autre: '📝 Autre' };
 const absText = a => ABS[a.type] + (a.motif ? ' : ' + a.motif : '');
 
@@ -119,7 +121,7 @@ function renderEditor() {
     + placeCard('end', 'Fin de journée', d)
     + `<div class="card"><p class="place-title">Indemnités du jour</p><div class="chips">
       ${Object.entries(IND).map(([k, l]) => `<button type="button" class="chip" data-ind="${k}" aria-pressed="${!!(d.ind || {})[k]}">${l}</button>`).join('')}</div>
-      ${['allowLunch', 'allowDinner', 'allowNight'].every(k => !C.settingsAt(state.hist, d.date)[k]) ? '<p class="small">Montants à indiquer dans Réglages → Indemnités.</p>' : ''}</div>`
+      ${['allowLunch', 'allowDinner', 'allowNight', 'allowNightParis'].every(k => !C.settingsAt(state.hist, d.date)[k]) ? '<p class="small">Montants à indiquer dans Réglages → Indemnités.</p>' : ''}</div>`
     + `<div id="finishBox"><button type="button" class="wide finish" data-finish>✅ Fin de journée</button>
       <p class="small center">Je reste sur place : l'heure de départ du chantier est notée maintenant, pas de route du retour.</p></div>`
     + note;
@@ -159,13 +161,18 @@ $('#today').addEventListener('click', e => {
   if (b.dataset.finish !== undefined) { // fin de journée sur place : départ du chantier maintenant, pas de route du retour
     const open = d.stops.find(s => s.arr && !s.dep);
     if (open) open.dep = stamp();
-    Object.assign(d, { end: 'deplacement', back: '', ind: { ...d.ind, dinner: true, night: true } });
+    Object.assign(d, { end: 'deplacement', back: '', ind: awayInd(d.ind, true) });
   } else if (b.dataset.pause !== undefined) d.stops[i].pause = +b.dataset.pause;
   else if (b.dataset.type) d.stops[i].type = b.dataset.type;
   else if (b.dataset.place) {
     d[b.dataset.place] = b.dataset.v;
-    if (b.dataset.place === 'end') { const away = b.dataset.v === 'deplacement'; d.ind = { ...d.ind, dinner: away, night: away }; } // nuit sur place = repas soir + découcher
-  } else if (b.dataset.ind) d.ind = { ...d.ind, [b.dataset.ind]: !(d.ind || {})[b.dataset.ind] };
+    if (b.dataset.place === 'end') d.ind = awayInd(d.ind, b.dataset.v === 'deplacement'); // nuit sur place = repas soir + découcher
+  } else if (b.dataset.ind) {
+    const k = b.dataset.ind, on = !(d.ind || {})[k];
+    d.ind = { ...d.ind, [k]: on };
+    if (on && k === 'night') d.ind.nightParis = false; // un seul découcher par nuit
+    if (on && k === 'nightParis') d.ind.night = false;
+  }
   else if (b.dataset.abs === 'none') delete d.absence;
   else if (b.dataset.abs) d.absence = { type: b.dataset.abs, motif: d.absence ? d.absence.motif : '' };
   else if (b.classList.contains('now')) {
@@ -275,7 +282,7 @@ function periodHtml(T, isMonth, s) {
     ['Route domicile', dur(T.home)],
     ['Total', dur(T.total), 'strong'],
     ['Jours travaillés', T.days],
-    T.lunches + T.dinners + T.nights > 0 && ['Indemnités', `Midi ${T.lunches} · Soir ${T.dinners} · Découchers ${T.nights}`],
+    T.lunches + T.dinners + T.nights + T.nightsParis > 0 && ['Indemnités', `Midi ${T.lunches} · Soir ${T.dinners} · Découchers ${T.nights}${T.nightsParis ? ` · Paris ${T.nightsParis}` : ''}`],
     Object.keys(T.absences).length > 0 && ["Jours d'absence", Object.entries(T.absences).map(([k, n]) => `${ABS[k]} ${n}`).join(' · ')],
     [`Heures sup à ${s.ot1} %`, dur(T.ot1)],
     [`Heures sup à ${s.ot2} %`, dur(T.ot2)],

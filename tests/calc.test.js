@@ -223,3 +223,12 @@ test('numéro de version identique dans app.js et sw.js', () => {
   const sw = fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8').match(/mes-heures-v(\d+)/)[1];
   assert.equal(app, sw);
 });
+
+test('découcher Paris : montant à part', () => {
+  const hist = S({ allowNight: 50, allowNightParis: 80 });
+  const days = week(A).map((d, i) => ({ ...d, ind: i < 2 ? { nightParis: true } : { night: true } }));
+  const T = period(days, hist);
+  assert.equal(T.nights, 3);
+  assert.equal(T.nightsParis, 2);
+  assert.equal(eur(T.allow), 3 * 50 + 2 * 80);
+});

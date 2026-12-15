@@ -83,6 +83,9 @@ test('appli dans le navigateur', async () => {
     assert.equal(await page.locator('[data-finish]').isVisible(), false);
     assert.equal(await page.getAttribute('[data-ind=night]', 'aria-pressed'), 'true');
     assert.equal(await page.getAttribute('[data-ind=dinner]', 'aria-pressed'), 'true');
+    await page.click('[data-ind=nightParis]'); // Paris remplace le découcher normal
+    assert.equal(await page.getAttribute('[data-ind=night]', 'aria-pressed'), 'false');
+    assert.equal(await page.getAttribute('[data-ind=nightParis]', 'aria-pressed'), 'true');
     await page.click('[data-ind=lunch]');
     assert.equal(await page.getAttribute('[data-ind=lunch]', 'aria-pressed'), 'true');
     assert.match(await page.textContent('#summary'), /Route domicile0 h 00/);
