@@ -99,8 +99,9 @@ test('appli dans le navigateur', async () => {
     await page.getByRole('button', { name: 'Je pars sans route payée' }).click();
     assert.equal(await page.locator('[data-f=leave]').count(), 0);
     await page.getByRole('button', { name: 'Arrivé au chantier' }).click();
-    await page.getByRole('button', { name: 'Je pars du chantier' }).click();
-    await page.getByRole('button', { name: 'Fin de journée, route non payée' }).click();
+    await page.locator('#editor [data-act=finish]').click(); // bouton « Fin de journée » en bas
+    assert.match(await page.inputValue('[data-f=dep]'), /^\d\d:\d\d$/);
+    assert.equal(await page.locator('#editor [data-act=finish]').count(), 0);
     assert.equal(await page.getAttribute('[data-ind=night]', 'aria-pressed'), 'true');
     assert.equal(await page.getAttribute('[data-ind=dinner]', 'aria-pressed'), 'true');
     await page.click('[data-ind=lunch]');

@@ -79,7 +79,12 @@ function nextStep(d) {
   for (let i = 0; i < d.stops.length; i++) {
     const s = d.stops[i], ent = s.type === 'entreprise';
     if (!s.arr) return { title: 'En route', sub: `Parti à ${prev}`, btns: [[`arr:${i}:chantier`, '🏗️ Arrivé au chantier'], [`arr:${i}:entreprise`, "🏢 Arrivé à l'entreprise", 'alt']] };
-    if (!s.dep) return { title: `${ent ? "À l'entreprise" : 'Sur le chantier'}${s.name ? ' ' + s.name : ''}`, sub: `Arrivé à ${s.arr}`, pause: i, btns: [[`dep:${i}`, ent ? "🚗 Je pars de l'entreprise" : '🚗 Je pars du chantier']] };
+    if (!s.dep) {
+      const go = [`dep:${i}`, ent ? "🚗 Je pars de l'entreprise" : '🚗 Je pars du chantier'], fin = ['finish', '✅ Fin de journée (je reste sur place)'];
+      // en déplacement, la fin de journée sur place est le cas habituel : bouton principal
+      const btns = away || d.end === 'deplacement' ? [fin, [...go, 'alt']] : [go, [...fin, 'alt']];
+      return { title: `${ent ? "À l'entreprise" : 'Sur le chantier'}${s.name ? ' ' + s.name : ''}`, sub: `Arrivé à ${s.arr}`, pause: i, btns };
+    }
     prev = s.dep;
   }
   if (d.end !== 'deplacement' && !d.back) return { title: 'En route', sub: `Parti à ${prev}`, btns: [['back', '🏠 Arrivé à la maison'], ['new:chantier', '🏗️ Arrivé sur un autre chantier', 'alt'], ['new:entreprise', "🏢 Arrivé à l'entreprise", 'alt'], ['end', '🚫 Fin de journée, route non payée', 'alt']] };
@@ -91,7 +96,11 @@ function act(d, a, t) {
   else if (k === 'back') Object.assign(d, { end: 'maison', back: t, ind: { ...d.ind, dinner: false, night: false } });
   else if (k === 'start') d.start = 'deplacement';
   else if (k === 'absent') d.absence = { type: 'conge', motif: '' };
-  else if (k === 'end') Object.assign(d, { end: 'deplacement', back: '', ind: { ...d.ind, dinner: true, night: true } });
+  else if (k === 'end' || k === 'finish') {
+    const open = d.stops.find(s => s.arr && !s.dep);
+    if (k === 'finish' && open) open.dep = t; // fin de journée sur place : départ du chantier maintenant
+    Object.assign(d, { end: 'deplacement', back: '', ind: { ...d.ind, dinner: true, night: true } });
+  }
   else if (k === 'arr') Object.assign(d.stops[i], { type, arr: t });
   else if (k === 'dep') d.stops[i].dep = t;
   else if (k === 'new') d.stops.push({ ...newStop(), type: i, arr: t });
@@ -156,6 +165,8 @@ function renderEditor() {
     + `<div class="card"><p class="place-title">Indemnités du jour</p><div class="chips">
       ${Object.entries(IND).map(([k, l]) => `<button type="button" class="chip" data-ind="${k}" aria-pressed="${!!(d.ind || {})[k]}">${l}</button>`).join('')}</div>
       ${['allowLunch', 'allowDinner', 'allowNight'].every(k => !C.settingsAt(state.hist, d.date)[k]) ? '<p class="small">Montants à indiquer dans Réglages → Indemnités.</p>' : ''}</div>`
+    + (unfinished(d) ? `<button type="button" class="wide finish" data-act="finish">✅ Fin de journée</button>
+      <p class="small center">Je reste sur place : l'heure de départ du chantier est notée maintenant, pas de route du retour.</p>` : '')
     + note;
   renderLive();
 }

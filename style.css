@@ -161,3 +161,4 @@ body:not(.setup) .only-setup { display: none; }
 .tag.absent { background: var(--accent-soft); color: var(--accent); }
 #editor > .secondary:first-child { margin: 0 0 12px; }
 #editor .card + .card { margin-top: 12px; }
+.finish { min-height: 60px; font-size: 1.15rem; margin-top: 16px; }
