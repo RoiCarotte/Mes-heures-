@@ -15,7 +15,7 @@ const newDay = date => {
   const y = state.days.get(C.addDays(date, -1)), start = y && y.end === 'deplacement' ? 'deplacement' : 'maison';
   // indemnités : reprend celles du dernier jour travaillé (souvent les mêmes toute la semaine)
   const last = [...state.days.values()].filter(x => x.date < date && !x.absence).sort((a, b) => a.date < b.date ? 1 : -1)[0];
-  return { date, start, end: start, leave: '', stops: [newStop()], back: '', note: '', ind: { ...(last && last.ind), night: start === 'deplacement' } };
+  return { date, start, end: start, leave: '', stops: [newStop()], back: '', note: '', ind: { ...(last && last.ind), dinner: start === 'deplacement', night: start === 'deplacement' } };
 };
 const unfinished = d => !!d && (!!d.leave || d.stops.some(s => s.arr)) && C.analyzeDay(d, C.DEFAULTS).status === 'incomplete';
 
@@ -67,7 +67,7 @@ const PAUSES = [0, 15, 30, 45, 60, 90];
 const pauseChips = (v, i) => `<div class="chips" role="group" aria-label="Pause">${PAUSES.map(p =>
   `<button type="button" class="chip" data-pause="${p}" data-i="${i}" aria-pressed="${+v === p}">${p ? p + ' min' : 'Aucune'}</button>`).join('')}</div>`;
 
-const IND = { meal: '🍽️ Panier repas', night: '🛏️ Découcher' };
+const IND = { lunch: '🍽️ Repas midi', dinner: '🌙 Repas soir', night: '🛏️ Découcher' };
 const ABS = { conge: '🌴 Congé', maladie: '🤒 Maladie', autre: '📝 Autre' };
 const absText = a => ABS[a.type] + (a.motif ? ' : ' + a.motif : '');
 function nextStep(d) {
@@ -88,10 +88,10 @@ function nextStep(d) {
 function act(d, a, t) {
   const [k, i, type] = a.split(':');
   if (k === 'leave') Object.assign(d, { start: 'maison', leave: t });
-  else if (k === 'back') Object.assign(d, { end: 'maison', back: t, ind: { ...d.ind, night: false } });
+  else if (k === 'back') Object.assign(d, { end: 'maison', back: t, ind: { ...d.ind, dinner: false, night: false } });
   else if (k === 'start') d.start = 'deplacement';
   else if (k === 'absent') d.absence = { type: 'conge', motif: '' };
-  else if (k === 'end') Object.assign(d, { end: 'deplacement', back: '', ind: { ...d.ind, night: true } });
+  else if (k === 'end') Object.assign(d, { end: 'deplacement', back: '', ind: { ...d.ind, dinner: true, night: true } });
   else if (k === 'arr') Object.assign(d.stops[i], { type, arr: t });
   else if (k === 'dep') d.stops[i].dep = t;
   else if (k === 'new') d.stops.push({ ...newStop(), type: i, arr: t });
@@ -155,7 +155,7 @@ function renderEditor() {
     + placeCard('end', 'Fin de journée', d)
     + `<div class="card"><p class="place-title">Indemnités du jour</p><div class="chips">
       ${Object.entries(IND).map(([k, l]) => `<button type="button" class="chip" data-ind="${k}" aria-pressed="${!!(d.ind || {})[k]}">${l}</button>`).join('')}</div>
-      ${['allowMeal', 'allowNight'].every(k => !C.settingsAt(state.hist, d.date)[k]) ? '<p class="small">Montants à indiquer dans Réglages → Indemnités.</p>' : ''}</div>`
+      ${['allowLunch', 'allowDinner', 'allowNight'].every(k => !C.settingsAt(state.hist, d.date)[k]) ? '<p class="small">Montants à indiquer dans Réglages → Indemnités.</p>' : ''}</div>`
     + note;
   renderLive();
 }
@@ -196,7 +196,7 @@ $('#today').addEventListener('click', e => {
   else if (b.dataset.type) d.stops[i].type = b.dataset.type;
   else if (b.dataset.place) {
     d[b.dataset.place] = b.dataset.v;
-    if (b.dataset.place === 'end') d.ind = { ...d.ind, night: b.dataset.v === 'deplacement' }; // nuit sur place = découcher
+    if (b.dataset.place === 'end') { const away = b.dataset.v === 'deplacement'; d.ind = { ...d.ind, dinner: away, night: away }; } // nuit sur place = repas soir + découcher
   } else if (b.dataset.ind) d.ind = { ...d.ind, [b.dataset.ind]: !(d.ind || {})[b.dataset.ind] };
   else if (b.dataset.abs === 'none') delete d.absence;
   else if (b.dataset.abs) d.absence = { type: b.dataset.abs, motif: d.absence ? d.absence.motif : '' };
@@ -307,7 +307,7 @@ function periodHtml(T, isMonth, s) {
     ['Route domicile', dur(T.home)],
     ['Total', dur(T.total), 'strong'],
     ['Jours travaillés', T.days],
-    T.meals + T.nights > 0 && ['Indemnités', `Paniers ${T.meals} · Découchers ${T.nights}`],
+    T.lunches + T.dinners + T.nights > 0 && ['Indemnités', `Midi ${T.lunches} · Soir ${T.dinners} · Découchers ${T.nights}`],
     Object.keys(T.absences).length > 0 && ["Jours d'absence", Object.entries(T.absences).map(([k, n]) => `${ABS[k]} ${n}`).join(' · ')],
     [`Heures sup à ${s.ot1} %`, dur(T.ot1)],
     [`Heures sup à ${s.ot2} %`, dur(T.ot2)],

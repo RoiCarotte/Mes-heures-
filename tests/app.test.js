@@ -102,8 +102,9 @@ test('appli dans le navigateur', async () => {
     await page.getByRole('button', { name: 'Je pars du chantier' }).click();
     await page.getByRole('button', { name: 'Fin de journée, route non payée' }).click();
     assert.equal(await page.getAttribute('[data-ind=night]', 'aria-pressed'), 'true');
-    await page.click('[data-ind=meal]');
-    assert.equal(await page.getAttribute('[data-ind=meal]', 'aria-pressed'), 'true');
+    assert.equal(await page.getAttribute('[data-ind=dinner]', 'aria-pressed'), 'true');
+    await page.click('[data-ind=lunch]');
+    assert.equal(await page.getAttribute('[data-ind=lunch]', 'aria-pressed'), 'true');
     assert.match(await page.textContent('#hero'), /Journée terminée/);
     assert.match(await page.textContent('#summary'), /Route domicile0 h 00/);
     await page.getByRole('button', { name: 'Historique' }).click();
