@@ -58,6 +58,26 @@ test('appli dans le navigateur', async () => {
     await page.locator('.now').first().click();
     assert.match(await page.inputValue('[data-f=leave]'), /^\d\d:\d\d$/);
 
+    // Pointage aujourd'hui avec le gros bouton : une étape à la fois, puis annulation
+    const t = new Date(), iso = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+    await page.fill('#date', iso);
+    await page.locator('#date').dispatchEvent('change');
+    await page.getByRole('button', { name: 'Je pars de la maison' }).click();
+    await page.getByRole('button', { name: "Arrivé à l'entreprise" }).click();
+    assert.match(await page.textContent('#hero'), /À l'entreprise/);
+    await page.getByRole('button', { name: '30 min' }).first().click();
+    assert.equal(await page.inputValue('[data-f=pause]'), '30');
+    await page.getByRole('button', { name: "Je pars de l'entreprise" }).click();
+    await page.getByRole('button', { name: 'Arrivé sur un autre chantier' }).click();
+    assert.equal(await page.locator('fieldset.stop').count(), 2);
+    await page.getByRole('button', { name: 'Annuler le dernier pointage' }).click();
+    assert.equal(await page.locator('fieldset.stop').count(), 1);
+    await page.getByRole('button', { name: 'Arrivé à la maison' }).click();
+    assert.match(await page.textContent('#hero'), /Journée terminée/);
+    assert.match(await page.inputValue('[data-f=back]'), /^\d\d:\d\d$/);
+    await page.getByRole('button', { name: 'Historique' }).click();
+    await page.locator(`[data-del="${iso}"]`).click(); // confirmation acceptée
+
     // Les données survivent au rechargement (IndexedDB)
     await page.waitForTimeout(300); // laisse l'écriture IndexedDB se terminer
     await page.reload();
@@ -69,6 +89,9 @@ test('appli dans le navigateur', async () => {
     // Totaux
     await page.getByRole('button', { name: 'Totaux' }).click();
     assert.match(await page.textContent('#totals'), /Estimation, absences non déduites/);
+    await page.getByRole('button', { name: 'Mois', exact: true }).click();
+    assert.match(await page.textContent('#periodLabel'), /\d{4}/);
+    await page.getByRole('button', { name: 'Semaine', exact: true }).click();
 
     // Restauration d'une sauvegarde : remplace tout
     const A = date => ({ date, leave: '06:30', stops: [{ type: 'chantier', name: 'Dupont', arr: '07:15', dep: '16:30', pause: 60 }], back: '17:20', note: '' });
@@ -78,8 +101,8 @@ test('appli dans le navigateur', async () => {
     await page.getByText('vendredi 13 mars 2026').waitFor();
     assert.equal(await page.locator('#historyList li').count(), 5);
     await page.getByRole('button', { name: 'Totaux' }).click();
-    for (let i = 0; i < 40 && !(await page.textContent('#weekLabel')).includes('du 9 mars'); i++) await page.getByRole('button', { name: 'Semaine précédente' }).click();
-    const week = (await page.textContent('#weekBody')).replace(/\s/g, ' ');
+    for (let i = 0; i < 60 && !(await page.textContent('#periodLabel')).includes('du 9 mars'); i++) await page.getByRole('button', { name: 'Période précédente' }).click();
+    const week = (await page.textContent('#periodBody')).replace(/\s/g, ' ');
     assert.match(week, /Heures comptées41 h 15/);
     assert.match(week, /Brut total760,94 €/);
     assert.match(week, /Net avant impôt606,79 €/);

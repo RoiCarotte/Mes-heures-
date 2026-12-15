@@ -28,7 +28,7 @@ const run = (stores, fn) => dbp.then(db => new Promise((ok, ko) => {
 const fail = e => alert('Enregistrement impossible : ' + (e && e.message || e));
 const saveHist = () => run(['meta'], t => t.objectStore('meta').put(state.hist, 'settings')).catch(fail);
 
-const state = { days: new Map(), hist: [], cur: null, week: '', month: '' };
+const state = { days: new Map(), hist: [], cur: null, week: '', month: '', period: 'week', undo: null };
 const results = () => C.computeAll([...state.days.values()], state.hist);
 const rows = list => '<dl>' + list.filter(Boolean).map(([k, v, c]) => `<div${c ? ` class="${c}"` : ''}><dt>${k}</dt><dd>${v}</dd></div>`).join('') + '</dl>';
 const skippedNote = T => T.skipped ? `<p class="warn">${T.skipped} journée${T.skipped > 1 ? 's' : ''} incomplète${T.skipped > 1 ? 's' : ''} ou incohérente${T.skipped > 1 ? 's' : ''}, non comptée${T.skipped > 1 ? 's' : ''}.</p>` : '';
@@ -54,38 +54,90 @@ function defaultDate() { // après minuit, reprendre la journée de la veille si
   return !state.days.has(t) && y && y.leave && !y.back ? y.date : t;
 }
 function openDay(date) { state.cur = state.days.get(date) || newDay(date); show('today'); }
+// Le gros bouton de pointage n'apparaît que pour la journée en cours.
+const isLive = d => d.date === todayIso() || (d.date === C.addDays(todayIso(), -1) && !!d.leave && !d.back);
+const PAUSES = [0, 15, 30, 45, 60, 90];
+const pauseChips = (v, i) => `<div class="chips" role="group" aria-label="Pause">${PAUSES.map(p =>
+  `<button type="button" class="chip" data-pause="${p}" data-i="${i}" aria-pressed="${+v === p}">${p ? p + ' min' : 'Aucune'}</button>`).join('')}</div>`;
 
-const timeField = (label, f, v, i) => `<div class="field time"><label>${label}<input type="time" data-f="${f}"${i === undefined ? '' : ` data-i="${i}"`} value="${esc(v)}"></label><button type="button" class="now">Maintenant</button></div>`;
-const stopCard = (st, i, n) => `<fieldset class="stop"><legend>Arrêt ${i + 1}</legend>
-  <div class="two">
-    <label class="field">Type<select data-f="type" data-i="${i}">
-      <option value="chantier"${st.type === 'chantier' ? ' selected' : ''}>Chantier</option>
-      <option value="entreprise"${st.type === 'entreprise' ? ' selected' : ''}>Entreprise</option></select></label>
-    <label class="field">Nom<input data-f="name" data-i="${i}" value="${esc(st.name)}" placeholder="facultatif"></label>
+function nextStep(d) {
+  if (!d.leave) return { title: 'Bonne journée !', sub: 'Appuie quand tu pars de chez toi.', btns: [['leave', '🏠 Je pars de la maison']] };
+  let prev = d.leave;
+  for (let i = 0; i < d.stops.length; i++) {
+    const s = d.stops[i], ent = s.type === 'entreprise';
+    if (!s.arr) return { title: 'En route', sub: `Parti à ${prev}`, btns: [[`arr:${i}:chantier`, '🏗️ Arrivé au chantier'], [`arr:${i}:entreprise`, "🏢 Arrivé à l'entreprise", 'alt']] };
+    if (!s.dep) return { title: `${ent ? "À l'entreprise" : 'Sur le chantier'}${s.name ? ' ' + s.name : ''}`, sub: `Arrivé à ${s.arr}`, pause: i, btns: [[`dep:${i}`, ent ? "🚗 Je pars de l'entreprise" : '🚗 Je pars du chantier']] };
+    prev = s.dep;
+  }
+  if (!d.back) return { title: 'En route', sub: `Parti à ${prev}`, btns: [['back', '🏠 Arrivé à la maison'], ['new:chantier', '🏗️ Arrivé sur un autre chantier', 'alt'], ['new:entreprise', "🏢 Arrivé à l'entreprise", 'alt']] };
+  return { title: 'Journée terminée ✓', sub: `Rentré à ${d.back}`, btns: [] };
+}
+function act(d, a, t) {
+  const [k, i, type] = a.split(':');
+  if (k === 'leave' || k === 'back') d[k] = t;
+  else if (k === 'arr') Object.assign(d.stops[i], { type, arr: t });
+  else if (k === 'dep') d.stops[i].dep = t;
+  else if (k === 'new') d.stops.push({ ...newStop(), type: i, arr: t });
+}
+function renderHero() {
+  const d = state.cur;
+  if (!isLive(d)) { $('#hero').innerHTML = ''; return; }
+  const n = nextStep(d);
+  $('#hero').innerHTML = `<div class="hero">
+    <p class="hero-title">${esc(n.title)}</p><p class="hero-sub">${esc(n.sub)}</p>
+    ${n.pause !== undefined ? '<p class="hero-sub">Pause :</p>' + pauseChips(d.stops[n.pause].pause, n.pause) : ''}
+    ${n.btns.map(([a, t, c]) => `<button type="button" class="${c ? 'hero-alt' : 'hero-btn'}" data-act="${a}">${t}</button>`).join('')}
+    ${state.undo && state.undo.date === d.date ? '<button type="button" class="hero-link" data-act="undo">↶ Annuler le dernier pointage</button>' : ''}
+  </div>`;
+}
+
+const timeRow = (label, f, v, i) => `<div class="trow"><label>${label}<input type="time" data-f="${f}"${i === undefined ? '' : ` data-i="${i}"`} value="${esc(v)}"></label><button type="button" class="now">Maintenant</button></div>`;
+const leg = k => `<div class="leg" data-leg="${k}">🚗 <span></span> <strong></strong></div>`;
+const stopCard = (st, i, n) => `<fieldset class="card stop"><legend class="sr-only">Arrêt ${i + 1}</legend>
+  <div class="stop-head"><span class="badge">${i + 1}</span>
+    <div class="seg">
+      <button type="button" data-type="chantier" data-i="${i}" aria-pressed="${st.type !== 'entreprise'}">🏗️ Chantier</button>
+      <button type="button" data-type="entreprise" data-i="${i}" aria-pressed="${st.type === 'entreprise'}">🏢 Entreprise</button>
+    </div>
+    ${n > 1 ? `<button type="button" class="icon-btn danger del-stop" data-i="${i}" aria-label="Supprimer cet arrêt">✕</button>` : ''}
   </div>
-  ${timeField('Arrivée', 'arr', st.arr, i)}
-  ${timeField('Départ', 'dep', st.dep, i)}
-  <label class="field">Pause (minutes)<input type="number" inputmode="numeric" min="0" step="5" data-f="pause" data-i="${i}" value="${+st.pause || 0}"></label>
-  ${n > 1 ? `<button type="button" class="danger wide del-stop" data-i="${i}">Supprimer cet arrêt</button>` : ''}
+  <input data-f="name" data-i="${i}" value="${esc(st.name)}" placeholder="Nom (facultatif)" aria-label="Nom de l'arrêt ${i + 1}">
+  ${timeRow('Arrivée', 'arr', st.arr, i)}
+  ${timeRow('Départ', 'dep', st.dep, i)}
+  <div class="pause-row"><span>Pause</span>${pauseChips(st.pause, i)}
+    <label class="pause-num">Autre<input type="number" inputmode="numeric" min="0" step="5" data-f="pause" data-i="${i}" value="${+st.pause || 0}"> min</label></div>
 </fieldset>`;
 
 function renderEditor() {
-  const d = state.cur;
+  const d = state.cur, n = d.stops.length;
   $('#date').value = d.date;
-  $('#dateLabel').textContent = fdate(d.date, { weekday: 'long', day: 'numeric', month: 'long' });
-  $('#editor').innerHTML = timeField('Départ maison', 'leave', d.leave)
-    + d.stops.map((st, i) => stopCard(st, i, d.stops.length)).join('')
+  const t = todayIso();
+  $('#dateLabel').textContent = d.date === t ? "Aujourd'hui" : d.date === C.addDays(t, -1) ? 'Hier' : fdate(d.date, { weekday: 'long', day: 'numeric', month: 'long' });
+  $('#editor').innerHTML = `<div class="card">${timeRow('🏠 Départ maison', 'leave', d.leave)}</div>` + leg(0)
+    + d.stops.map((st, i) => stopCard(st, i, n) + (i < n - 1 ? leg(i + 1) : '')).join('')
     + '<button type="button" id="addStop" class="secondary">+ Ajouter un chantier</button>'
-    + timeField('Arrivée maison', 'back', d.back)
+    + leg(n)
+    + `<div class="card">${timeRow('🏠 Arrivée maison', 'back', d.back)}</div>`
     + `<label class="field">Note<textarea data-f="note" rows="2" placeholder="facultatif">${esc(d.note)}</textarea></label>`;
+  renderLive();
+}
+function renderLive() { // ce qui change à chaque frappe, sans toucher aux champs
+  const d = state.cur, seq = [d.leave];
+  d.stops.forEach(s => seq.push(s.arr, s.dep));
+  seq.push(d.back);
+  document.querySelectorAll('[data-leg]').forEach(el => {
+    const k = +el.dataset.leg, a = C.toMin(seq[2 * k]), b = C.toMin(seq[2 * k + 1]);
+    el.querySelector('span').textContent = k === 0 || k === d.stops.length ? 'Route domicile' : 'Route entre arrêts';
+    el.querySelector('strong').textContent = a === null || b === null ? '—' : dur((b - a + 1440) % 1440);
+  });
+  document.querySelectorAll('#editor .chip').forEach(c => c.setAttribute('aria-pressed', String(+d.stops[c.dataset.i].pause === +c.dataset.pause)));
+  renderHero();
   renderSummary();
 }
-
 function saveCur() {
   const d = state.cur;
   state.days.set(d.date, d);
   run(['days'], t => t.objectStore('days').put(d)).catch(fail);
-  renderSummary();
 }
 
 $('#editor').addEventListener('input', e => {
@@ -94,63 +146,72 @@ $('#editor').addEventListener('input', e => {
   const obj = el.dataset.i === undefined ? state.cur : state.cur.stops[el.dataset.i];
   obj[f] = f === 'pause' ? Math.max(0, parseInt(el.value, 10) || 0) : el.value;
   saveCur();
+  renderLive();
 });
-$('#editor').addEventListener('click', e => {
+$('#today').addEventListener('click', e => {
   const b = e.target.closest('button');
-  if (!b) return;
-  if (b.classList.contains('now')) {
-    const inp = b.closest('.field').querySelector('input');
+  if (!b || b.dataset.day) return;
+  const d = state.cur, i = b.dataset.i;
+  if (b.dataset.act === 'undo') { state.cur = JSON.parse(state.undo.json); state.undo = null; }
+  else if (b.dataset.act) { state.undo = { date: d.date, json: JSON.stringify(d) }; act(d, b.dataset.act, nowHm()); }
+  else if (b.dataset.pause !== undefined) d.stops[i].pause = +b.dataset.pause;
+  else if (b.dataset.type) d.stops[i].type = b.dataset.type;
+  else if (b.classList.contains('now')) {
+    const inp = b.closest('.trow').querySelector('input');
     inp.value = nowHm();
-    inp.dispatchEvent(new Event('input', { bubbles: true }));
-  } else if (b.id === 'addStop') {
-    state.cur.stops.push(newStop());
-    saveCur();
-    renderEditor();
-    document.querySelectorAll('fieldset.stop')[state.cur.stops.length - 1].scrollIntoView({ behavior: 'smooth' });
-  } else if (b.classList.contains('del-stop') && confirm(`Supprimer l'arrêt ${+b.dataset.i + 1} ?`)) {
-    state.cur.stops.splice(+b.dataset.i, 1);
-    saveCur();
-    renderEditor();
-  }
+    return inp.dispatchEvent(new Event('input', { bubbles: true }));
+  } else if (b.id === 'addStop') d.stops.push(newStop());
+  else if (b.classList.contains('del-stop')) { if (!confirm(`Supprimer l'arrêt ${+i + 1} ?`)) return; d.stops.splice(+i, 1); }
+  else return;
+  saveCur();
+  renderEditor();
+  if (b.id === 'addStop') document.querySelectorAll('fieldset.stop')[d.stops.length - 1].scrollIntoView({ behavior: 'smooth' });
 });
 $('#date').addEventListener('change', e => e.target.value && openDay(e.target.value));
+$('#date').addEventListener('click', e => { try { e.target.showPicker(); } catch { /* ancien navigateur */ } });
 document.querySelectorAll('[data-day]').forEach(b => b.addEventListener('click', () => openDay(C.addDays(state.cur.date, +b.dataset.day))));
 
+const tile = (k, v, c = '') => `<div class="tile ${c}"><span>${k}</span><strong>${v}</strong></div>`;
 function renderSummary() {
   const res = results(), d = state.cur;
   const r = res.find(x => x.date === d.date) || C.analyzeDay(d, C.settingsAt(state.hist, d.date));
-  let h = '<h2>Journée</h2>';
-  if (r.status !== 'ok') h += `<p class="warn">${r.status === 'incomplete' ? 'Journée incomplète' : 'Heures incohérentes'} : ${esc(r.problems.join(' ; '))}</p>`;
-  else h += rows([
-    ['Travail', dur(r.work)],
-    ['Route entre arrêts', dur(r.inter)],
-    ['Heures comptées', dur(r.counted), 'strong'],
-    ['Route domicile', dur(r.home)],
-    ['Total journée', dur(r.total), 'big'],
-    r.ot1 + r.ot2 > 0 && ['dont heures sup', dur(r.ot1 + r.ot2)],
-    r.night > 0 && ['Nuit', dur(r.night)],
-    r.special > 0 && ['Dimanche / férié', dur(r.special)],
-  ]);
-  const mon = C.mondayOf(d.date), W = C.totals(res, mon, C.addDays(mon, 6), state.hist);
-  h += `<h2>Semaine du ${fdate(mon, { day: 'numeric', month: 'long' })}</h2>` + rows([
-    ['Heures comptées', dur(W.counted), 'strong'],
-    ['Total avec route domicile', dur(W.total)],
-    ['Heures sup à ' + C.settingsAt(state.hist, mon).ot1 + ' %', dur(W.ot1)],
-    ['Heures sup à ' + C.settingsAt(state.hist, mon).ot2 + ' %', dur(W.ot2)],
-  ]) + skippedNote(W);
+  let h;
+  if (r.status === 'ok') {
+    h = `<div class="tiles">${tile('Travail', dur(r.work))}${tile('Heures comptées', dur(r.counted))}${tile('Route domicile', dur(r.home))}${tile('Total journée', dur(r.total), 'accent')}</div>`;
+    const extra = [r.inter > 0 && `Route entre arrêts ${dur(r.inter)}`, r.ot1 + r.ot2 > 0 && `Heures sup ${dur(r.ot1 + r.ot2)}`,
+      r.night > 0 && `Nuit ${dur(r.night)}`, r.special > 0 && `Dimanche/férié ${dur(r.special)}`].filter(Boolean);
+    if (extra.length) h += `<p class="small">${extra.join(' · ')}</p>`;
+  } else if (isLive(d) && r.status === 'incomplete') h = '<p class="small">Journée en cours : les totaux du jour s\'affichent au retour à la maison.</p>';
+  else h = `<p class="warn">${r.status === 'incomplete' ? 'Journée incomplète' : 'Heures incohérentes'} : ${esc(r.problems.join(' ; '))}</p>`;
+  const mon = C.mondayOf(d.date), s = C.settingsAt(state.hist, mon), W = C.totals(res, mon, C.addDays(mon, 6), state.hist);
+  if (isLive(d) && r.status === 'incomplete') W.skipped--; // la journée en cours n'est pas une anomalie
+  h += `<h3>Semaine du ${fdate(mon, { day: 'numeric', month: 'long' })}</h3><div class="tiles three">${tile('Comptées', dur(W.counted), 'accent')}${tile(`HS ${s.ot1} %`, dur(W.ot1))}${tile(`HS ${s.ot2} %`, dur(W.ot2))}</div>` + skippedNote(W);
   $('#summary').innerHTML = h;
 }
 
 // ---------- Historique ----------
 function renderHistory() {
-  const res = results().reverse();
-  $('#historyList').innerHTML = res.length ? res.map(r => `<li>
-    <strong>${fdate(r.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</strong><br>
-    ${r.status === 'ok' ? `<span class="small">${dur(r.counted)} comptées · total ${dur(r.total)}</span>`
-      : `<span class="warn">${r.status === 'incomplete' ? 'Incomplète' : 'Incohérente'}</span>`}
-    ${state.days.get(r.date).note ? `<br><span class="small">${esc(state.days.get(r.date).note)}</span>` : ''}
-    <div class="acts"><button type="button" data-edit="${r.date}">Modifier</button><button type="button" class="danger" data-del="${r.date}">Supprimer</button></div>
-  </li>`).join('') : '<p>Aucune journée enregistrée.</p>';
+  const res = results().reverse(), all = results();
+  if (!res.length) { $('#historyList').innerHTML = '<p class="card">Aucune journée enregistrée.</p>'; return; }
+  let h = '', week = '';
+  for (const r of res) {
+    const mon = C.mondayOf(r.date);
+    if (mon !== week) {
+      if (week) h += '</ul>';
+      week = mon;
+      const W = C.totals(all, mon, C.addDays(mon, 6), state.hist);
+      h += `<h2 class="week-head"><span>Semaine du ${fdate(mon, { day: 'numeric', month: 'short', year: 'numeric' })}</span><span>${dur(W.counted)}</span></h2><ul class="days">`;
+    }
+    const d = state.days.get(r.date);
+    h += `<li>
+      <div class="day-main"><strong>${fdate(r.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</strong>
+      ${r.status === 'ok' ? `<span class="small">${dur(r.counted)} comptées · total ${dur(r.total)}</span>`
+        : `<span class="tag">${r.status === 'incomplete' ? 'Incomplète' : 'Incohérente'}</span>`}
+      ${d.note ? `<span class="small">${esc(d.note)}</span>` : ''}</div>
+      <div class="acts"><button type="button" data-edit="${r.date}">Modifier</button><button type="button" class="danger" data-del="${r.date}">Supprimer</button></div>
+    </li>`;
+  }
+  $('#historyList').innerHTML = h + '</ul>';
 }
 $('#historyList').addEventListener('click', e => {
   const b = e.target.closest('button');
@@ -166,6 +227,23 @@ $('#historyList').addEventListener('click', e => {
 
 // ---------- Totaux ----------
 function periodHtml(T, isMonth, s) {
+  const big = `<div class="money-hero">
+    <div class="main"><span>Brut</span><strong>${eur(T.brut)}</strong></div>
+    <div><span>Net avant impôt</span><strong>${eur(T.net)}</strong></div>
+    <div><span>Net après impôt</span><strong>${eur(T.netAfter)}</strong></div></div>`;
+  const money = rows([
+    T.base > 0 && ['Base mensualisée (151,67 h)', eur(T.base)],
+    T.basePay > 0 && ['Heures comptées', eur(T.basePay)],
+    T.homePay > 0 && ['Route domicile', eur(T.homePay)],
+    T.otBrut1 > 0 && [`Heures sup ${s.ot1} %`, eur(T.otBrut1)],
+    T.otBrut2 > 0 && [`Heures sup ${s.ot2} %`, eur(T.otBrut2)],
+    T.majo > 0 && ['Majorations nuit, dimanche, férié', eur(T.majo)],
+    ['Brut total', eur(T.brut), 'strong'],
+    T.deductions > 0 && ['Retenues fixes', '− ' + eur(T.deductions)],
+    ['Net avant impôt', eur(T.net), 'strong'],
+    ['Impôt estimé', '− ' + eur(T.tax)],
+    ['Net après impôt', eur(T.netAfter), 'strong'],
+  ]);
   const hours = rows([
     ['Travail', dur(T.work)],
     ['Route entre arrêts', dur(T.inter)],
@@ -179,31 +257,25 @@ function periodHtml(T, isMonth, s) {
     ['Dimanche et férié', dur(T.special) + (T.specialNight ? ` (dont nuit ${dur(T.specialNight)})` : '')],
     T.repos > 0 && ['Repos gagné (majorations)', dur(T.repos), 'strong'],
   ]);
-  const money = rows([
-    T.base > 0 && ['Base mensualisée (151,67 h)', eur(T.base)],
-    T.basePay > 0 && ['Heures comptées', eur(T.basePay)],
-    T.homePay > 0 && ['Route domicile', eur(T.homePay)],
-    T.otBrut1 > 0 && [`Heures sup ${s.ot1} %`, eur(T.otBrut1)],
-    T.otBrut2 > 0 && [`Heures sup ${s.ot2} %`, eur(T.otBrut2)],
-    T.majo > 0 && ['Majorations nuit, dimanche, férié', eur(T.majo)],
-    ['Brut total', eur(T.brut), 'big'],
-    T.deductions > 0 && ['dont retenues fixes déduites du net', '− ' + eur(T.deductions)],
-    ['Net avant impôt', eur(T.net), 'big'],
-    ['Impôt estimé', '− ' + eur(T.tax)],
-    ['Net après impôt', eur(T.netAfter), 'big'],
-  ]);
-  const head = !isMonth && s.mode === 'mensualise' ? '<p class="small">Mensualisé : seulement les ajouts à la base du mois.</p>' : '';
-  return head + money + '<h3>Heures</h3>' + hours + skippedNote(T) + '<p class="small">Estimation, absences non déduites.</p>';
+  const head = !isMonth && s.mode === 'mensualise' ? '<p class="small">Mensualisé : la semaine montre seulement les ajouts à la base du mois.</p>' : '';
+  return big + head + skippedNote(T) + `<div class="card"><h3>Détail de l'argent</h3>${money}</div><div class="card"><h3>Heures</h3>${hours}</div>`
+    + '<p class="small center">Estimation, absences non déduites.</p>';
 }
 function renderTotals() {
-  const res = results(), mon = state.week, sun = C.addDays(mon, 6), ym = state.month;
-  $('#weekLabel').textContent = `Semaine du ${fdate(mon, { day: 'numeric', month: 'short' })} au ${fdate(sun, { day: 'numeric', month: 'short', year: 'numeric' })}`;
-  $('#weekBody').innerHTML = periodHtml(C.totals(res, mon, sun, state.hist), false, C.settingsAt(state.hist, mon));
-  $('#monthLabel').textContent = fdate(ym + '-15', { month: 'long', year: 'numeric' });
-  $('#monthBody').innerHTML = periodHtml(C.totals(res, ym + '-01', ym + '-31', state.hist, true), true, C.settingsAt(state.hist, ym + '-01'));
+  const res = results(), week = state.period === 'week';
+  const from = week ? state.week : state.month + '-01', to = week ? C.addDays(from, 6) : state.month + '-31';
+  $('#periodLabel').textContent = week
+    ? `Semaine du ${fdate(from, { day: 'numeric', month: 'short' })} au ${fdate(to, { day: 'numeric', month: 'short', year: 'numeric' })}`
+    : fdate(state.month + '-15', { month: 'long', year: 'numeric' });
+  $('#periodBody').innerHTML = periodHtml(C.totals(res, from, to, state.hist, !week), !week, C.settingsAt(state.hist, from));
+  document.querySelectorAll('[data-period]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.period === state.period)));
 }
-document.querySelectorAll('[data-week]').forEach(b => b.addEventListener('click', () => { state.week = C.addDays(state.week, 7 * b.dataset.week); renderTotals(); }));
-document.querySelectorAll('[data-month]').forEach(b => b.addEventListener('click', () => { state.month = shiftMonth(state.month, +b.dataset.month); renderTotals(); }));
+document.querySelectorAll('[data-period]').forEach(b => b.addEventListener('click', () => { state.period = b.dataset.period; renderTotals(); }));
+document.querySelectorAll('[data-shift]').forEach(b => b.addEventListener('click', () => {
+  if (state.period === 'week') state.week = C.addDays(state.week, 7 * b.dataset.shift);
+  else state.month = shiftMonth(state.month, +b.dataset.shift);
+  renderTotals();
+}));
 
 // ---------- Réglages ----------
 const form = $('#settingsForm');

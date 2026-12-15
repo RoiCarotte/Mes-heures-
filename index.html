@@ -19,37 +19,33 @@
     <section id="today" hidden>
       <div class="period-head">
         <button type="button" data-day="-1" aria-label="Jour précédent">‹</button>
-        <h1 id="dateLabel"></h1>
+        <label class="date-pick"><span id="dateLabel"></span><small>Changer la date</small>
+          <input type="date" id="date" aria-label="Date (rattachée au départ maison)"></label>
         <button type="button" data-day="1" aria-label="Jour suivant">›</button>
       </div>
-      <label class="field">Date (rattachée au départ maison)<input type="date" id="date"></label>
-      <div id="editor"></div>
+      <div id="hero"></div>
       <div id="summary" class="card" aria-live="polite"></div>
+      <h2 class="sec">Détail de la journée</h2>
+      <div id="editor"></div>
     </section>
 
     <section id="history" hidden>
       <h1>Historique</h1>
-      <ul id="historyList"></ul>
+      <div id="historyList"></div>
     </section>
 
     <section id="totals" hidden>
       <h1>Totaux</h1>
-      <div class="card">
-        <div class="period-head">
-          <button type="button" data-week="-1" aria-label="Semaine précédente">‹</button>
-          <h2 id="weekLabel"></h2>
-          <button type="button" data-week="1" aria-label="Semaine suivante">›</button>
-        </div>
-        <div id="weekBody"></div>
+      <div class="seg big-seg">
+        <button type="button" data-period="week">Semaine</button>
+        <button type="button" data-period="month">Mois</button>
       </div>
-      <div class="card">
-        <div class="period-head">
-          <button type="button" data-month="-1" aria-label="Mois précédent">‹</button>
-          <h2 id="monthLabel"></h2>
-          <button type="button" data-month="1" aria-label="Mois suivant">›</button>
-        </div>
-        <div id="monthBody"></div>
+      <div class="period-head">
+        <button type="button" data-shift="-1" aria-label="Période précédente">‹</button>
+        <h2 id="periodLabel"></h2>
+        <button type="button" data-shift="1" aria-label="Période suivante">›</button>
       </div>
+      <div id="periodBody"></div>
     </section>
 
     <section id="settings">
@@ -62,8 +58,8 @@
         <label class="field">Taux de prélèvement à la source (%)<input name="tax" inputmode="decimal" autocomplete="off" placeholder="0"></label>
         <fieldset class="plain">
           <legend>Mode de salaire</legend>
-          <label class="check"><input type="radio" name="mode" value="mensualise"> Mensualisé : 151,67 h × taux + route, heures sup et majorations</label>
-          <label class="check"><input type="radio" name="mode" value="reel"> Heures réelles : heures comptées × taux + les mêmes ajouts</label>
+          <label class="check choice"><input type="radio" name="mode" value="mensualise"> Mensualisé : 151,67 h × taux + route, heures sup et majorations</label>
+          <label class="check choice"><input type="radio" name="mode" value="reel"> Heures réelles : heures comptées × taux + les mêmes ajouts</label>
         </fieldset>
         <details class="no-setup">
           <summary>Route, heures sup, majorations, net</summary>
@@ -132,10 +128,10 @@
   </main>
 
   <nav>
-    <button type="button" data-tab="today">Aujourd'hui</button>
-    <button type="button" data-tab="history">Historique</button>
-    <button type="button" data-tab="totals">Totaux</button>
-    <button type="button" data-tab="settings">Réglages</button>
+    <button type="button" data-tab="today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/></svg><span>Aujourd'hui</span></button>
+    <button type="button" data-tab="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Historique</span></button>
+    <button type="button" data-tab="totals"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-7"/></svg><span>Totaux</span></button>
+    <button type="button" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4"/></svg><span>Réglages</span></button>
   </nav>
 
   <script src="calc.js"></script>
