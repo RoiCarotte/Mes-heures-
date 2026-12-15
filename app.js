@@ -67,8 +67,8 @@ const pauseChips = (v, i) => `<div class="chips" role="group" aria-label="Pause"
 
 function nextStep(d) {
   const away = d.start === 'deplacement';
-  if (!away && !d.leave) return { title: 'Bonne journée !', sub: 'Appuie quand tu pars de chez toi.', btns: [['leave', '🏠 Je pars de la maison'], ['start', "🛏️ Je suis en déplacement (pas de route)", 'alt']] };
-  if (away && !d.stops[0].arr) return { title: 'En déplacement', sub: "Appuie en arrivant. Pas de route payée depuis l'hébergement.", btns: [['arr:0:chantier', '🏗️ Arrivé au chantier'], ['arr:0:entreprise', "🏢 Arrivé à l'entreprise", 'alt'], ['leave', '🏠 Finalement je pars de la maison', 'alt']] };
+  if (!away && !d.leave) return { title: 'Bonne journée !', sub: 'Appuie quand tu pars de chez toi.', btns: [['leave', '🏠 Je pars de la maison'], ['start', "🚫 Je pars sans route payée (déplacement)", 'alt']] };
+  if (away && !d.stops[0].arr) return { title: 'Route non payée', sub: 'Appuie en arrivant sur le chantier.', btns: [['arr:0:chantier', '🏗️ Arrivé au chantier'], ['arr:0:entreprise', "🏢 Arrivé à l'entreprise", 'alt'], ['leave', '🏠 Finalement je pars de la maison', 'alt']] };
   let prev = d.leave;
   for (let i = 0; i < d.stops.length; i++) {
     const s = d.stops[i], ent = s.type === 'entreprise';
@@ -76,8 +76,8 @@ function nextStep(d) {
     if (!s.dep) return { title: `${ent ? "À l'entreprise" : 'Sur le chantier'}${s.name ? ' ' + s.name : ''}`, sub: `Arrivé à ${s.arr}`, pause: i, btns: [[`dep:${i}`, ent ? "🚗 Je pars de l'entreprise" : '🚗 Je pars du chantier']] };
     prev = s.dep;
   }
-  if (d.end !== 'deplacement' && !d.back) return { title: 'En route', sub: `Parti à ${prev}`, btns: [['back', '🏠 Arrivé à la maison'], ['new:chantier', '🏗️ Arrivé sur un autre chantier', 'alt'], ['new:entreprise', "🏢 Arrivé à l'entreprise", 'alt'], ['end', "🛏️ Je rentre à l'hébergement (pas de route)", 'alt']] };
-  return { title: 'Journée terminée ✓', sub: d.end === 'deplacement' ? `Parti du chantier à ${prev}, nuit en déplacement` : `Rentré à ${d.back}`, btns: [] };
+  if (d.end !== 'deplacement' && !d.back) return { title: 'En route', sub: `Parti à ${prev}`, btns: [['back', '🏠 Arrivé à la maison'], ['new:chantier', '🏗️ Arrivé sur un autre chantier', 'alt'], ['new:entreprise', "🏢 Arrivé à l'entreprise", 'alt'], ['end', '🚫 Fin de journée, route non payée', 'alt']] };
+  return { title: 'Journée terminée ✓', sub: d.end === 'deplacement' ? `Parti à ${prev}, route du retour non payée` : `Rentré à ${d.back}`, btns: [] };
 }
 function act(d, a, t) {
   const [k, i, type] = a.split(':');
@@ -105,9 +105,9 @@ const timeRow = (label, f, v, i) => `<div class="trow"><label>${label}<input typ
 const placeCard = (k, title, d) => {
   const away = d[k] === 'deplacement';
   return `<div class="card"><p class="place-title">${title}</p><div class="seg">
-    <button type="button" data-place="${k}" data-v="maison" aria-pressed="${!away}">🏠 Maison</button>
-    <button type="button" data-place="${k}" data-v="deplacement" aria-pressed="${away}">🛏️ Déplacement</button></div>
-    ${away ? `<p class="small">${k === 'start' ? "Départ de l'hébergement" : "Nuit à l'hébergement"} : pas d'heure à saisir, pas de route payée.</p>`
+    <button type="button" data-place="${k}" data-v="maison" aria-pressed="${!away}">🏠 Route payée</button>
+    <button type="button" data-place="${k}" data-v="deplacement" aria-pressed="${away}">🚫 Non payée</button></div>
+    ${away ? `<p class="small">${k === 'start' ? "Route de l'aller" : 'Route du retour'} non payée (déplacement) : pas d'heure à saisir, elle n'est pas comptée.</p>`
       : k === 'start' ? timeRow('Départ maison', 'leave', d.leave) : timeRow('Arrivée maison', 'back', d.back)}</div>`;
 };
 const leg = k => `<div class="leg" data-leg="${k}">🚗 <span></span> <strong></strong></div>`;
@@ -374,7 +374,7 @@ $('#csvBtn').addEventListener('click', () => {
     const d = state.days.get(r.date), ok = r.status === 'ok';
     const stops = d.stops.map(s => `${s.type === 'entreprise' ? 'Entreprise' : 'Chantier'}${s.name ? ' ' + s.name : ''} ${s.arr}-${s.dep}${+s.pause ? ` (pause ${s.pause} min)` : ''}`).join(' | ');
     const t = k => ok ? hm(r[k]) : '';
-    return [r.date, ok ? 'OK' : r.status === 'incomplete' ? 'Incomplète' : 'Incohérente', d.start === 'deplacement' ? 'Déplacement' : d.leave, stops, d.end === 'deplacement' ? 'Déplacement' : d.back,
+    return [r.date, ok ? 'OK' : r.status === 'incomplete' ? 'Incomplète' : 'Incohérente', d.start === 'deplacement' ? 'Route non payée' : d.leave, stops, d.end === 'deplacement' ? 'Route non payée' : d.back,
       t('work'), t('inter'), t('home'), t('counted'), t('total'), t('ot1'), t('ot2'), t('night'), t('special'),
       ok ? (r.rest + r.otBrut).toFixed(2).replace('.', ',') : '', d.note || ''];
   });
