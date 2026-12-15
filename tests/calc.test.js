@@ -3,7 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const C = require('../calc.js');
 
-const S = (o = {}) => [{ from: '', rate: 15, tax: 0, mode: 'reel', ...o }];
+// Les cas du cahier des charges sont en minutes exactes : arrondi au quart désactivé.
+const S = (o = {}) => [{ from: '', rate: 15, tax: 0, mode: 'reel', quarter: false, ...o }];
 const stop = (arr, dep, pause = 0, type = 'chantier') => ({ type, name: '', arr, dep, pause });
 const A = date => ({ date, leave: '06:30', stops: [stop('07:15', '16:30', 60)], back: '17:20' });
 const Bday = date => ({ date, leave: '06:30', stops: [stop('07:15', '11:30', 60), stop('12:00', '16:30')], back: '17:20' });
@@ -137,7 +138,7 @@ test('journée incomplète ou incohérente : non comptée mais signalée', () =>
 });
 
 test('changement de taux avec date d\'effet', () => {
-  const hist = [{ from: '', rate: 15, tax: 0, mode: 'reel' }, { from: '2026-03-12', rate: 20, tax: 0, mode: 'reel' }];
+  const hist = [{ from: '', rate: 15, tax: 0, mode: 'reel', quarter: false }, { from: '2026-03-12', rate: 20, tax: 0, mode: 'reel', quarter: false }];
   const T = period(week(A), hist);
   // lun-mer à 15 €, jeu-ven à 20 €, heures sup (vendredi) à 20 €
   assert.equal(eur(T.brut), eur(3 * 590 / 60 * 15 + 2 * 590 / 60 * 20 + 6.25 * 20 * 0.25));
@@ -171,4 +172,22 @@ test('déplacement : pas de route domicile au départ ni au retour', () => {
   assert.equal(C.fmtDur(ven.home), '2 h 00');
   // l'heure de départ maison n'est pas demandée en déplacement
   assert.equal(day(site(MON, { stops: [stop('07:30', '')] })).problems[0], 'Il manque : départ chantier 1');
+});
+
+test('arrondi au quart d\'heure supérieur (réglage par défaut)', () => {
+  assert.equal(C.ceilQuarter('07:00'), '07:00');
+  assert.equal(C.ceilQuarter('07:01'), '07:15');
+  assert.equal(C.ceilQuarter('16:46'), '17:00');
+  assert.equal(C.ceilQuarter('23:53'), '00:00');
+  const d = { date: MON, leave: '06:32', stops: [stop('07:10', '16:20', 50)], back: '17:05' };
+  const r = day(d, S({ quarter: true })); // 6:45, 7:15-16:30 pause 45, 17:15
+  assert.equal(C.fmtDur(r.work), '8 h 30');
+  assert.equal(C.fmtDur(r.home), '1 h 15');
+  assert.equal(r.total % 15, 0);
+  // passage de minuit : 23:50 devient minuit, le retour à 00:20 devient 00:30 le lendemain
+  const n = day({ date: MON, leave: '20:00', stops: [stop('21:00', '23:50')], back: '00:20' }, S({ quarter: true }));
+  assert.equal(C.fmtDur(n.counted), '3 h 00');
+  assert.equal(C.fmtDur(n.home), '1 h 30');
+  // sans réglage enregistré, l'arrondi est actif
+  assert.equal(C.settingsAt([{ from: '', rate: 15 }], MON).quarter, true);
 });

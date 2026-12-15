@@ -101,7 +101,7 @@ function renderHero() {
   </div>`;
 }
 
-const timeRow = (label, f, v, i) => `<div class="trow"><label>${label}<input type="time" data-f="${f}"${i === undefined ? '' : ` data-i="${i}"`} value="${esc(v)}"></label><button type="button" class="now">Maintenant</button></div>`;
+const timeRow = (label, f, v, i) => `<div class="trow"><label>${label}<input type="time" step="900" data-f="${f}"${i === undefined ? '' : ` data-i="${i}"`} value="${esc(v)}"></label><button type="button" class="now">Maintenant</button></div>`;
 const placeCard = (k, title, d) => {
   const away = d[k] === 'deplacement';
   return `<div class="card"><p class="place-title">${title}</p><div class="seg">
@@ -123,7 +123,7 @@ const stopCard = (st, i, n) => `<fieldset class="card stop"><legend class="sr-on
   ${timeRow('Arrivée', 'arr', st.arr, i)}
   ${timeRow('Départ', 'dep', st.dep, i)}
   <div class="pause-row"><span>Pause</span>${pauseChips(st.pause, i)}
-    <label class="pause-num">Autre<input type="number" inputmode="numeric" min="0" step="5" data-f="pause" data-i="${i}" value="${+st.pause || 0}"> min</label></div>
+    <label class="pause-num">Autre<input type="number" inputmode="numeric" min="0" step="15" data-f="pause" data-i="${i}" value="${+st.pause || 0}"> min</label></div>
 </fieldset>`;
 
 function renderEditor() {
@@ -171,13 +171,13 @@ $('#today').addEventListener('click', e => {
   if (!b || b.dataset.day) return;
   const d = state.cur, i = b.dataset.i;
   if (b.dataset.act === 'undo') { state.cur = JSON.parse(state.undo.json); state.undo = null; }
-  else if (b.dataset.act) { state.undo = { date: d.date, json: JSON.stringify(d) }; act(d, b.dataset.act, nowHm()); }
+  else if (b.dataset.act) { state.undo = { date: d.date, json: JSON.stringify(d) }; act(d, b.dataset.act, stamp()); }
   else if (b.dataset.pause !== undefined) d.stops[i].pause = +b.dataset.pause;
   else if (b.dataset.type) d.stops[i].type = b.dataset.type;
   else if (b.dataset.place) d[b.dataset.place] = b.dataset.v;
   else if (b.classList.contains('now')) {
     const inp = b.closest('.trow').querySelector('input');
-    inp.value = nowHm();
+    inp.value = stamp();
     return inp.dispatchEvent(new Event('input', { bubbles: true }));
   } else if (b.id === 'addStop') d.stops.push(newStop());
   else if (b.classList.contains('del-stop')) { if (!confirm(`Supprimer l'arrêt ${+i + 1} ?`)) return; d.stops.splice(+i, 1); }
@@ -185,6 +185,15 @@ $('#today').addEventListener('click', e => {
   saveCur();
   renderEditor();
   if (b.id === 'addStop') document.querySelectorAll('fieldset.stop')[d.stops.length - 1].scrollIntoView({ behavior: 'smooth' });
+});
+// Heure du moment, au quart d'heure supérieur si ce réglage est actif.
+const quarterOn = () => C.settingsAt(state.hist, state.cur.date).quarter;
+const stamp = () => quarterOn() ? C.ceilQuarter(nowHm()) : nowHm();
+$('#editor').addEventListener('change', e => { // une heure saisie à la main est aussi arrondie
+  const el = e.target;
+  if (el.type !== 'time' || !el.value || !quarterOn()) return;
+  const v = C.ceilQuarter(el.value);
+  if (v !== el.value) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }
 });
 $('#date').addEventListener('change', e => e.target.value && openDay(e.target.value));
 $('#date').addEventListener('click', e => { try { e.target.showPicker(); } catch { /* ancien navigateur */ } });

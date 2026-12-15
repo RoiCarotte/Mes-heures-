@@ -5,6 +5,7 @@
   const DEFAULTS = {
     from: '', // date d'effet ('' = depuis toujours)
     rate: 0, tax: 0, mode: 'mensualise', // 'mensualise' | 'reel'
+    quarter: true, // heures arrondies au quart d'heure supérieur
     homeInOT: false, payHomeCompany: true,
     otThreshold: 35, otBand: 8, ot1: 25, ot2: 50,
     night: 50, sunday: 50, mayDay: 100, nightExtra: 10, majoMode: 'salaire', // 'salaire' | 'repos'
@@ -15,6 +16,7 @@
 
   const pad = n => String(n).padStart(2, '0');
   const toMin = s => /^\d{1,2}:\d{2}$/.test(s || '') ? +s.split(':')[0] * 60 + +s.split(':')[1] : null;
+  const ceilQuarter = hm => { const m = Math.ceil(toMin(hm) / 15) * 15 % 1440; return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`; };
   const parseNum = s => Number(String(s ?? '').replace(/\s/g, '').replace(',', '.'));
   const fmtDur = min => {
     const m = Math.round(Math.abs(min || 0));
@@ -72,15 +74,17 @@
     const t = [];
     let off = 0;
     for (const [, v] of seq) {
-      let m = toMin(v) + off;
+      let m = (s.quarter ? Math.ceil(toMin(v) / 15) * 15 : toMin(v)) + off;
       if (t.length && m < t[t.length - 1]) { off += 1440; m += 1440; }
       t.push(m);
     }
     if (!fromHome) t.unshift(t[0]); // trajet de durée nulle : les index restent les mêmes
     if (!toHome) t.push(t[t.length - 1]);
     if (t[t.length - 1] - t[0] >= 20 * 60) r.problems.push('plus de 20 h entre le départ et le retour, vérifiez les heures');
+    // pause arrondie au quart inférieur : le temps de travail est arrondi au quart supérieur
+    const pauseOf = st => s.quarter ? Math.floor((+st.pause || 0) / 15) * 15 : +st.pause || 0;
     stops.forEach((st, i) => {
-      if ((+st.pause || 0) > t[2 + 2 * i] - t[1 + 2 * i]) r.problems.push(`pause plus longue que la présence à l'arrêt ${i + 1}`);
+      if (pauseOf(st) > t[2 + 2 * i] - t[1 + 2 * i]) r.problems.push(`pause plus longue que la présence à l'arrêt ${i + 1}`);
     });
     if (r.problems.length) { r.status = 'incoherent'; return r; }
 
@@ -101,7 +105,7 @@
     };
     let work = 0, inter = 0;
     stops.forEach((st, i) => {
-      const a = t[1 + 2 * i], b = t[2 + 2 * i], p = +st.pause || 0;
+      const a = t[1 + 2 * i], b = t[2 + 2 * i], p = pauseOf(st);
       work += b - a - p;
       add(a, b, p);
       if (i) { inter += a - t[2 * i]; add(t[2 * i], a, 0); }
@@ -183,6 +187,6 @@
     return T;
   }
 
-  const api = { DEFAULTS, MONTH_HOURS, toMin, parseNum, fmtDur, addDays, weekday, mondayOf, easter, holidays, kindOf, settingsAt, analyzeDay, computeAll, totals };
+  const api = { DEFAULTS, MONTH_HOURS, toMin, ceilQuarter, parseNum, fmtDur, addDays, weekday, mondayOf, easter, holidays, kindOf, settingsAt, analyzeDay, computeAll, totals };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else window.Calc = api;
 })();

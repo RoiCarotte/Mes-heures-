@@ -43,9 +43,10 @@ test('appli dans le navigateur', async () => {
     await page.fill('[data-f=pause]', '60');
     assert.match(await page.textContent('#summary'), /Journée incomplète.*arrivée maison/);
     await page.fill('[data-f=back]', '17:20');
+    assert.equal(await page.inputValue('[data-f=back]'), '17:30'); // arrondi au quart d'heure supérieur
     const sum = await page.textContent('#summary');
     assert.match(sum, /Travail8 h 15/);
-    assert.match(sum, /Total journée9 h 50/);
+    assert.match(sum, /Total journée10 h 00/);
 
     // Ajouter puis supprimer un chantier (confirmation acceptée)
     await page.getByRole('button', { name: '+ Ajouter un chantier' }).click();
@@ -95,7 +96,7 @@ test('appli dans le navigateur', async () => {
     await page.reload();
     await page.getByRole('button', { name: 'Historique' }).click();
     await page.getByText('lundi 9 mars 2026').waitFor();
-    assert.match(await page.textContent('#historyList'), /8 h 15 comptées · total 9 h 50/);
+    assert.match(await page.textContent('#historyList'), /8 h 15 comptées · total 10 h 00/);
     assert.match(await page.textContent('#historyList'), /Incomplète/);
 
     // Totaux
@@ -107,7 +108,7 @@ test('appli dans le navigateur', async () => {
 
     // Restauration d'une sauvegarde : remplace tout
     const A = date => ({ date, leave: '06:30', stops: [{ type: 'chantier', name: 'Dupont', arr: '07:15', dep: '16:30', pause: 60 }], back: '17:20', note: '' });
-    const backup = { app: 'mes-heures', version: 1, settings: [{ from: '', rate: 15, tax: 0, mode: 'reel' }], days: ['2026-03-09', '2026-03-10', '2026-03-11', '2026-03-12', '2026-03-13'].map(A) };
+    const backup = { app: 'mes-heures', version: 1, settings: [{ from: '', rate: 15, tax: 0, mode: 'reel', quarter: false }], days: ['2026-03-09', '2026-03-10', '2026-03-11', '2026-03-12', '2026-03-13'].map(A) };
     await page.getByRole('button', { name: 'Réglages' }).click();
     await page.setInputFiles('#restoreFile', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
     await page.getByText('vendredi 13 mars 2026').waitFor();
