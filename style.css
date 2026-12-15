@@ -133,7 +133,7 @@ body:not(.setup) .only-setup { display: none; }
 .leg { margin: 0 0 0 28px; padding: 8px 0 8px 18px; border-left: 3px dashed var(--border); color: var(--muted); }
 .leg strong { color: var(--text); }
 #editor .card { margin: 0; }
-#editor .secondary { margin: 10px 0 0; }
+#editor .secondary { margin: 10px 0; }
 
 /* Historique */
 .week-head { display: flex; justify-content: space-between; font-size: .95rem; color: var(--muted); margin: 20px 4px 6px; }
@@ -157,3 +157,4 @@ body:not(.setup) .only-setup { display: none; }
 .day-main strong { display: block; }
 .choice { border: 1.5px solid var(--border); border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
 .choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.place-title { font-weight: 700; margin: 0 0 8px; }

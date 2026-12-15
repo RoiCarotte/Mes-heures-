@@ -156,3 +156,19 @@ test('format des durées', () => {
   assert.equal(C.fmtDur(5), '0 h 05');
   assert.equal(C.parseNum('15,5'), 15.5);
 });
+
+test('déplacement : pas de route domicile au départ ni au retour', () => {
+  const site = (date, o) => ({ date, start: 'deplacement', end: 'deplacement', leave: '', back: '', stops: [stop('07:30', '16:30', 60)], ...o });
+  const r = day(site(MON));
+  assert.equal(r.status, 'ok');
+  assert.equal(C.fmtDur(r.counted), '8 h 00');
+  assert.equal(r.home, 0);
+  assert.equal(eur(period([site(MON)], S()).brut), 120);
+  // lundi : part de la maison, dort sur place ; vendredi : part de l'hébergement, rentre à la maison
+  const lun = day(site(MON, { start: 'maison', leave: '05:30' }));
+  assert.equal(C.fmtDur(lun.home), '2 h 00');
+  const ven = day(site(MON, { end: 'maison', back: '18:30' }));
+  assert.equal(C.fmtDur(ven.home), '2 h 00');
+  // l'heure de départ maison n'est pas demandée en déplacement
+  assert.equal(day(site(MON, { stops: [stop('07:30', '')] })).problems[0], 'Il manque : départ chantier 1');
+});

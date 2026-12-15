@@ -10,7 +10,12 @@ const dur = C.fmtDur;
 const fdate = (iso, o = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) => new Date(iso + 'T12:00').toLocaleDateString('fr-FR', o);
 const shiftMonth = (ym, n) => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 7);
 const newStop = () => ({ type: 'chantier', name: '', arr: '', dep: '', pause: 0 });
-const newDay = date => ({ date, leave: '', stops: [newStop()], back: '', note: '' });
+// Une nouvelle journée reprend le lieu où l'on a fini la veille (hébergement en déplacement).
+const newDay = date => {
+  const y = state.days.get(C.addDays(date, -1)), start = y && y.end === 'deplacement' ? 'deplacement' : 'maison';
+  return { date, start, end: start, leave: '', stops: [newStop()], back: '', note: '' };
+};
+const unfinished = d => !!d && (!!d.leave || d.stops.some(s => s.arr)) && C.analyzeDay(d, C.DEFAULTS).status === 'incomplete';
 
 // ---------- Stockage (IndexedDB, uniquement sur le téléphone) ----------
 const dbp = new Promise((ok, ko) => {
@@ -51,17 +56,19 @@ document.querySelector('nav').addEventListener('click', e => {
 // ---------- Saisie d'une journée ----------
 function defaultDate() { // après minuit, reprendre la journée de la veille si elle n'est pas finie
   const t = todayIso(), y = state.days.get(C.addDays(t, -1));
-  return !state.days.has(t) && y && y.leave && !y.back ? y.date : t;
+  return !state.days.has(t) && unfinished(y) ? y.date : t;
 }
 function openDay(date) { state.cur = state.days.get(date) || newDay(date); show('today'); }
 // Le gros bouton de pointage n'apparaît que pour la journée en cours.
-const isLive = d => d.date === todayIso() || (d.date === C.addDays(todayIso(), -1) && !!d.leave && !d.back);
+const isLive = d => d.date === todayIso() || (d.date === C.addDays(todayIso(), -1) && unfinished(d));
 const PAUSES = [0, 15, 30, 45, 60, 90];
 const pauseChips = (v, i) => `<div class="chips" role="group" aria-label="Pause">${PAUSES.map(p =>
   `<button type="button" class="chip" data-pause="${p}" data-i="${i}" aria-pressed="${+v === p}">${p ? p + ' min' : 'Aucune'}</button>`).join('')}</div>`;
 
 function nextStep(d) {
-  if (!d.leave) return { title: 'Bonne journée !', sub: 'Appuie quand tu pars de chez toi.', btns: [['leave', '🏠 Je pars de la maison']] };
+  const away = d.start === 'deplacement';
+  if (!away && !d.leave) return { title: 'Bonne journée !', sub: 'Appuie quand tu pars de chez toi.', btns: [['leave', '🏠 Je pars de la maison'], ['start', "🛏️ Je suis en déplacement (pas de route)", 'alt']] };
+  if (away && !d.stops[0].arr) return { title: 'En déplacement', sub: "Appuie en arrivant. Pas de route payée depuis l'hébergement.", btns: [['arr:0:chantier', '🏗️ Arrivé au chantier'], ['arr:0:entreprise', "🏢 Arrivé à l'entreprise", 'alt'], ['leave', '🏠 Finalement je pars de la maison', 'alt']] };
   let prev = d.leave;
   for (let i = 0; i < d.stops.length; i++) {
     const s = d.stops[i], ent = s.type === 'entreprise';
@@ -69,12 +76,15 @@ function nextStep(d) {
     if (!s.dep) return { title: `${ent ? "À l'entreprise" : 'Sur le chantier'}${s.name ? ' ' + s.name : ''}`, sub: `Arrivé à ${s.arr}`, pause: i, btns: [[`dep:${i}`, ent ? "🚗 Je pars de l'entreprise" : '🚗 Je pars du chantier']] };
     prev = s.dep;
   }
-  if (!d.back) return { title: 'En route', sub: `Parti à ${prev}`, btns: [['back', '🏠 Arrivé à la maison'], ['new:chantier', '🏗️ Arrivé sur un autre chantier', 'alt'], ['new:entreprise', "🏢 Arrivé à l'entreprise", 'alt']] };
-  return { title: 'Journée terminée ✓', sub: `Rentré à ${d.back}`, btns: [] };
+  if (d.end !== 'deplacement' && !d.back) return { title: 'En route', sub: `Parti à ${prev}`, btns: [['back', '🏠 Arrivé à la maison'], ['new:chantier', '🏗️ Arrivé sur un autre chantier', 'alt'], ['new:entreprise', "🏢 Arrivé à l'entreprise", 'alt'], ['end', "🛏️ Je rentre à l'hébergement (pas de route)", 'alt']] };
+  return { title: 'Journée terminée ✓', sub: d.end === 'deplacement' ? `Parti du chantier à ${prev}, nuit en déplacement` : `Rentré à ${d.back}`, btns: [] };
 }
 function act(d, a, t) {
   const [k, i, type] = a.split(':');
-  if (k === 'leave' || k === 'back') d[k] = t;
+  if (k === 'leave') Object.assign(d, { start: 'maison', leave: t });
+  else if (k === 'back') Object.assign(d, { end: 'maison', back: t });
+  else if (k === 'start') d.start = 'deplacement';
+  else if (k === 'end') Object.assign(d, { end: 'deplacement', back: '' });
   else if (k === 'arr') Object.assign(d.stops[i], { type, arr: t });
   else if (k === 'dep') d.stops[i].dep = t;
   else if (k === 'new') d.stops.push({ ...newStop(), type: i, arr: t });
@@ -92,6 +102,14 @@ function renderHero() {
 }
 
 const timeRow = (label, f, v, i) => `<div class="trow"><label>${label}<input type="time" data-f="${f}"${i === undefined ? '' : ` data-i="${i}"`} value="${esc(v)}"></label><button type="button" class="now">Maintenant</button></div>`;
+const placeCard = (k, title, d) => {
+  const away = d[k] === 'deplacement';
+  return `<div class="card"><p class="place-title">${title}</p><div class="seg">
+    <button type="button" data-place="${k}" data-v="maison" aria-pressed="${!away}">🏠 Maison</button>
+    <button type="button" data-place="${k}" data-v="deplacement" aria-pressed="${away}">🛏️ Déplacement</button></div>
+    ${away ? `<p class="small">${k === 'start' ? "Départ de l'hébergement" : "Nuit à l'hébergement"} : pas d'heure à saisir, pas de route payée.</p>`
+      : k === 'start' ? timeRow('Départ maison', 'leave', d.leave) : timeRow('Arrivée maison', 'back', d.back)}</div>`;
+};
 const leg = k => `<div class="leg" data-leg="${k}">🚗 <span></span> <strong></strong></div>`;
 const stopCard = (st, i, n) => `<fieldset class="card stop"><legend class="sr-only">Arrêt ${i + 1}</legend>
   <div class="stop-head"><span class="badge">${i + 1}</span>
@@ -113,11 +131,11 @@ function renderEditor() {
   $('#date').value = d.date;
   const t = todayIso();
   $('#dateLabel').textContent = d.date === t ? "Aujourd'hui" : d.date === C.addDays(t, -1) ? 'Hier' : fdate(d.date, { weekday: 'long', day: 'numeric', month: 'long' });
-  $('#editor').innerHTML = `<div class="card">${timeRow('🏠 Départ maison', 'leave', d.leave)}</div>` + leg(0)
+  $('#editor').innerHTML = placeCard('start', 'Départ de', d) + (d.start === 'deplacement' ? '' : leg(0))
     + d.stops.map((st, i) => stopCard(st, i, n) + (i < n - 1 ? leg(i + 1) : '')).join('')
     + '<button type="button" id="addStop" class="secondary">+ Ajouter un chantier</button>'
-    + leg(n)
-    + `<div class="card">${timeRow('🏠 Arrivée maison', 'back', d.back)}</div>`
+    + (d.end === 'deplacement' ? '' : leg(n))
+    + placeCard('end', 'Fin de journée', d)
     + `<label class="field">Note<textarea data-f="note" rows="2" placeholder="facultatif">${esc(d.note)}</textarea></label>`;
   renderLive();
 }
@@ -156,6 +174,7 @@ $('#today').addEventListener('click', e => {
   else if (b.dataset.act) { state.undo = { date: d.date, json: JSON.stringify(d) }; act(d, b.dataset.act, nowHm()); }
   else if (b.dataset.pause !== undefined) d.stops[i].pause = +b.dataset.pause;
   else if (b.dataset.type) d.stops[i].type = b.dataset.type;
+  else if (b.dataset.place) d[b.dataset.place] = b.dataset.v;
   else if (b.classList.contains('now')) {
     const inp = b.closest('.trow').querySelector('input');
     inp.value = nowHm();
@@ -181,7 +200,7 @@ function renderSummary() {
     const extra = [r.inter > 0 && `Route entre arrêts ${dur(r.inter)}`, r.ot1 + r.ot2 > 0 && `Heures sup ${dur(r.ot1 + r.ot2)}`,
       r.night > 0 && `Nuit ${dur(r.night)}`, r.special > 0 && `Dimanche/férié ${dur(r.special)}`].filter(Boolean);
     if (extra.length) h += `<p class="small">${extra.join(' · ')}</p>`;
-  } else if (isLive(d) && r.status === 'incomplete') h = '<p class="small">Journée en cours : les totaux du jour s\'affichent au retour à la maison.</p>';
+  } else if (isLive(d) && r.status === 'incomplete') h = '<p class="small">Journée en cours : les totaux du jour s\'affichent en fin de journée.</p>';
   else h = `<p class="warn">${r.status === 'incomplete' ? 'Journée incomplète' : 'Heures incohérentes'} : ${esc(r.problems.join(' ; '))}</p>`;
   const mon = C.mondayOf(d.date), s = C.settingsAt(state.hist, mon), W = C.totals(res, mon, C.addDays(mon, 6), state.hist);
   if (isLive(d) && r.status === 'incomplete') W.skipped--; // la journée en cours n'est pas une anomalie
@@ -355,7 +374,7 @@ $('#csvBtn').addEventListener('click', () => {
     const d = state.days.get(r.date), ok = r.status === 'ok';
     const stops = d.stops.map(s => `${s.type === 'entreprise' ? 'Entreprise' : 'Chantier'}${s.name ? ' ' + s.name : ''} ${s.arr}-${s.dep}${+s.pause ? ` (pause ${s.pause} min)` : ''}`).join(' | ');
     const t = k => ok ? hm(r[k]) : '';
-    return [r.date, ok ? 'OK' : r.status === 'incomplete' ? 'Incomplète' : 'Incohérente', d.leave, stops, d.back,
+    return [r.date, ok ? 'OK' : r.status === 'incomplete' ? 'Incomplète' : 'Incohérente', d.start === 'deplacement' ? 'Déplacement' : d.leave, stops, d.end === 'deplacement' ? 'Déplacement' : d.back,
       t('work'), t('inter'), t('home'), t('counted'), t('total'), t('ot1'), t('ot2'), t('night'), t('special'),
       ok ? (r.rest + r.otBrut).toFixed(2).replace('.', ',') : '', d.note || ''];
   });

@@ -56,12 +56,14 @@
   function analyzeDay(day, s) {
     const stops = day.stops || [];
     const r = { date: day.date, s, status: 'ok', problems: [] };
-    const seq = [['départ maison', day.leave]];
+    // En déplacement (hébergement), pas de trajet domicile : ni heure demandée, ni route payée.
+    const fromHome = day.start !== 'deplacement', toHome = day.end !== 'deplacement';
+    const seq = fromHome ? [['départ maison', day.leave]] : [];
     stops.forEach((st, i) => {
       const n = `${st.type === 'entreprise' ? 'entreprise' : 'chantier'} ${i + 1}`;
       seq.push([`arrivée ${n}`, st.arr], [`départ ${n}`, st.dep]);
     });
-    seq.push(['arrivée maison', day.back]);
+    if (toHome) seq.push(['arrivée maison', day.back]);
     const missing = seq.filter(x => toMin(x[1]) === null).map(x => x[0]);
     if (!stops.length) missing.push('au moins un arrêt');
     if (missing.length) { r.status = 'incomplete'; r.problems.push('Il manque : ' + missing.join(', ')); return r; }
@@ -74,6 +76,8 @@
       if (t.length && m < t[t.length - 1]) { off += 1440; m += 1440; }
       t.push(m);
     }
+    if (!fromHome) t.unshift(t[0]); // trajet de durée nulle : les index restent les mêmes
+    if (!toHome) t.push(t[t.length - 1]);
     if (t[t.length - 1] - t[0] >= 20 * 60) r.problems.push('plus de 20 h entre le départ et le retour, vérifiez les heures');
     stops.forEach((st, i) => {
       if ((+st.pause || 0) > t[2 + 2 * i] - t[1 + 2 * i]) r.problems.push(`pause plus longue que la présence à l'arrêt ${i + 1}`);

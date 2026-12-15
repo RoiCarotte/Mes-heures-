@@ -78,6 +78,18 @@ test('appli dans le navigateur', async () => {
     await page.getByRole('button', { name: 'Historique' }).click();
     await page.locator(`[data-del="${iso}"]`).click(); // confirmation acceptée
 
+    // Journée en déplacement : pas de départ ni d'arrivée maison, pas de route
+    await page.getByRole('button', { name: "Aujourd'hui" }).click();
+    await page.getByRole('button', { name: 'Je suis en déplacement' }).click();
+    assert.equal(await page.locator('[data-f=leave]').count(), 0);
+    await page.getByRole('button', { name: 'Arrivé au chantier' }).click();
+    await page.getByRole('button', { name: 'Je pars du chantier' }).click();
+    await page.getByRole('button', { name: "Je rentre à l'hébergement" }).click();
+    assert.match(await page.textContent('#hero'), /Journée terminée/);
+    assert.match(await page.textContent('#summary'), /Route domicile0 h 00/);
+    await page.getByRole('button', { name: 'Historique' }).click();
+    await page.locator(`[data-del="${iso}"]`).click();
+
     // Les données survivent au rechargement (IndexedDB)
     await page.waitForTimeout(300); // laisse l'écriture IndexedDB se terminer
     await page.reload();
