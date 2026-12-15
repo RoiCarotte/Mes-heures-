@@ -59,57 +59,35 @@ test('appli dans le navigateur', async () => {
     await page.locator('.now').first().click();
     assert.match(await page.inputValue('[data-f=leave]'), /^\d\d:\d\d$/);
 
-    // Pointage aujourd'hui avec le gros bouton : une étape à la fois, puis annulation
+    // Journée d'aujourd'hui : absence avec motif, visible dans l'historique
     const t = new Date(), iso = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
     await page.fill('#date', iso);
     await page.locator('#date').dispatchEvent('change');
-    await page.getByRole('button', { name: 'Je pars de la maison' }).click();
-    await page.getByRole('button', { name: "Arrivé à l'entreprise" }).click();
-    assert.match(await page.textContent('#hero'), /À l'entreprise/);
-    await page.getByRole('button', { name: '30 min' }).first().click();
-    assert.equal(await page.inputValue('[data-f=pause]'), '30');
-    await page.getByRole('button', { name: "Je pars de l'entreprise" }).click();
-    await page.getByRole('button', { name: 'Arrivé sur un autre chantier' }).click();
-    assert.equal(await page.locator('fieldset.stop').count(), 2);
-    await page.getByRole('button', { name: 'Annuler le dernier pointage' }).click();
-    assert.equal(await page.locator('fieldset.stop').count(), 1);
-    await page.getByRole('button', { name: 'Arrivé à la maison' }).click();
-    assert.match(await page.textContent('#hero'), /Journée terminée/);
-    assert.match(await page.inputValue('[data-f=back]'), /^\d\d:\d\d$/);
-    await page.getByRole('button', { name: 'Historique' }).click();
-    await page.locator(`[data-del="${iso}"]`).click(); // confirmation acceptée
-
-    // Absence : motif, pas d'heures, visible dans l'historique
-    await page.getByRole('button', { name: "Aujourd'hui" }).click();
     assert.doesNotMatch(await page.textContent('#summary'), /incomplète/); // journée pas encore commencée
-    await page.getByRole('button', { name: "Absent aujourd'hui" }).click();
+    await page.getByRole('button', { name: /Absent ce jour/ }).click();
     await page.getByRole('button', { name: '🤒 Maladie' }).click();
     await page.fill('[data-f=motif]', 'grippe');
-    assert.match(await page.textContent('#hero'), /Absent : 🤒 Maladie/);
+    assert.match(await page.textContent('#summary'), /Absent : 🤒 Maladie : grippe/);
     await page.getByRole('button', { name: 'Historique' }).click();
     assert.match(await page.textContent('#historyList'), /Absent · 🤒 Maladie : grippe/);
     await page.locator(`[data-edit="${iso}"]`).click();
     await page.getByRole('button', { name: 'Je ne suis pas absent ce jour' }).click();
-    await page.getByRole('button', { name: 'Historique' }).click();
-    await page.locator(`[data-del="${iso}"]`).click();
 
-    // Indemnités : boutons du jour, découcher coché automatiquement en fin de journée sur place
-    // Journée en déplacement : pas de départ ni d'arrivée maison, pas de route
-    await page.getByRole('button', { name: "Aujourd'hui" }).click();
-    await page.getByRole('button', { name: 'Je pars sans route payée' }).click();
+    // Déplacement : départ sans route payée, « Fin de journée » en bas, indemnités cochées
+    await page.locator('[data-place=start][data-v=deplacement]').click();
     assert.equal(await page.locator('[data-f=leave]').count(), 0);
-    await page.getByRole('button', { name: 'Arrivé au chantier' }).click();
-    await page.locator('#editor [data-act=finish]').click(); // bouton « Fin de journée » en bas
+    assert.equal(await page.locator('[data-finish]').isVisible(), false); // pas encore arrivé
+    await page.locator('[data-f=arr]').fill('07:00');
+    await page.locator('[data-finish]').click();
     assert.match(await page.inputValue('[data-f=dep]'), /^\d\d:\d\d$/);
-    assert.equal(await page.locator('#editor [data-act=finish]').count(), 0);
+    assert.equal(await page.locator('[data-finish]').isVisible(), false);
     assert.equal(await page.getAttribute('[data-ind=night]', 'aria-pressed'), 'true');
     assert.equal(await page.getAttribute('[data-ind=dinner]', 'aria-pressed'), 'true');
     await page.click('[data-ind=lunch]');
     assert.equal(await page.getAttribute('[data-ind=lunch]', 'aria-pressed'), 'true');
-    assert.match(await page.textContent('#hero'), /Journée terminée/);
     assert.match(await page.textContent('#summary'), /Route domicile0 h 00/);
     await page.getByRole('button', { name: 'Historique' }).click();
-    await page.locator(`[data-del="${iso}"]`).click();
+    await page.locator(`[data-del="${iso}"]`).click(); // confirmation acceptée
 
     // Les données survivent au rechargement (IndexedDB)
     await page.waitForTimeout(300); // laisse l'écriture IndexedDB se terminer

@@ -1,6 +1,6 @@
 'use strict';
 const C = window.Calc;
-const VERSION = 13; // même numéro que CACHE dans sw.js (vérifié par les tests)
+const VERSION = 14; // même numéro que CACHE dans sw.js (vérifié par les tests)
 const $ = s => document.querySelector(s);
 const pad = n => String(n).padStart(2, '0');
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -36,7 +36,7 @@ const run = (stores, fn) => dbp.then(db => new Promise((ok, ko) => {
 const fail = e => alert('Enregistrement impossible : ' + (e && e.message || e));
 const saveHist = () => run(['meta'], t => t.objectStore('meta').put(state.hist, 'settings')).catch(fail);
 
-const state = { days: new Map(), hist: [], cur: null, week: '', month: '', period: 'week', undo: null };
+const state = { days: new Map(), hist: [], cur: null, week: '', month: '', period: 'week' };
 const results = () => C.computeAll([...state.days.values()], state.hist);
 const rows = list => '<dl>' + list.filter(Boolean).map(([k, v, c]) => `<div${c ? ` class="${c}"` : ''}><dt>${k}</dt><dd>${v}</dd></div>`).join('') + '</dl>';
 const skippedNote = T => T.skipped ? `<p class="warn">${T.skipped} journée${T.skipped > 1 ? 's' : ''} incomplète${T.skipped > 1 ? 's' : ''} ou incohérente${T.skipped > 1 ? 's' : ''}, non comptée${T.skipped > 1 ? 's' : ''}.</p>` : '';
@@ -71,52 +71,6 @@ const pauseChips = (v, i) => `<div class="chips" role="group" aria-label="Pause"
 const IND = { lunch: '🍽️ Repas midi', dinner: '🌙 Repas soir', night: '🛏️ Découcher' };
 const ABS = { conge: '🌴 Congé', maladie: '🤒 Maladie', autre: '📝 Autre' };
 const absText = a => ABS[a.type] + (a.motif ? ' : ' + a.motif : '');
-function nextStep(d) {
-  if (d.absence) return { title: 'Absent : ' + ABS[d.absence.type], sub: d.absence.motif || "Pas d'heures comptées aujourd'hui.", btns: [] };
-  const away = d.start === 'deplacement';
-  if (!away && !d.leave) return { title: 'Bonne journée !', sub: 'Appuie quand tu pars de chez toi.', btns: [['leave', '🏠 Je pars de la maison'], ['start', "🚫 Je pars sans route payée (déplacement)", 'alt'], ['absent', '🌴 Absent aujourd\'hui (congé, maladie…)', 'alt']] };
-  if (away && !d.stops[0].arr) return { title: 'Route non payée', sub: 'Appuie en arrivant sur le chantier.', btns: [['arr:0:chantier', '🏗️ Arrivé au chantier'], ['arr:0:entreprise', "🏢 Arrivé à l'entreprise", 'alt'], ['leave', '🏠 Finalement je pars de la maison', 'alt']] };
-  let prev = d.leave;
-  for (let i = 0; i < d.stops.length; i++) {
-    const s = d.stops[i], ent = s.type === 'entreprise';
-    if (!s.arr) return { title: 'En route', sub: `Parti à ${prev}`, btns: [[`arr:${i}:chantier`, '🏗️ Arrivé au chantier'], [`arr:${i}:entreprise`, "🏢 Arrivé à l'entreprise", 'alt']] };
-    if (!s.dep) {
-      const go = [`dep:${i}`, ent ? "🚗 Je pars de l'entreprise" : '🚗 Je pars du chantier'], fin = ['finish', '✅ Fin de journée (je reste sur place)'];
-      // en déplacement, la fin de journée sur place est le cas habituel : bouton principal
-      const btns = away || d.end === 'deplacement' ? [fin, [...go, 'alt']] : [go, [...fin, 'alt']];
-      return { title: `${ent ? "À l'entreprise" : 'Sur le chantier'}${s.name ? ' ' + s.name : ''}`, sub: `Arrivé à ${s.arr}`, pause: i, btns };
-    }
-    prev = s.dep;
-  }
-  if (d.end !== 'deplacement' && !d.back) return { title: 'En route', sub: `Parti à ${prev}`, btns: [['back', '🏠 Arrivé à la maison'], ['new:chantier', '🏗️ Arrivé sur un autre chantier', 'alt'], ['new:entreprise', "🏢 Arrivé à l'entreprise", 'alt'], ['end', '🚫 Fin de journée, route non payée', 'alt']] };
-  return { title: 'Journée terminée ✓', sub: d.end === 'deplacement' ? `Parti à ${prev}, route du retour non payée` : `Rentré à ${d.back}`, btns: [] };
-}
-function act(d, a, t) {
-  const [k, i, type] = a.split(':');
-  if (k === 'leave') Object.assign(d, { start: 'maison', leave: t });
-  else if (k === 'back') Object.assign(d, { end: 'maison', back: t, ind: { ...d.ind, dinner: false, night: false } });
-  else if (k === 'start') d.start = 'deplacement';
-  else if (k === 'absent') d.absence = { type: 'conge', motif: '' };
-  else if (k === 'end' || k === 'finish') {
-    const open = d.stops.find(s => s.arr && !s.dep);
-    if (k === 'finish' && open) open.dep = t; // fin de journée sur place : départ du chantier maintenant
-    Object.assign(d, { end: 'deplacement', back: '', ind: { ...d.ind, dinner: true, night: true } });
-  }
-  else if (k === 'arr') Object.assign(d.stops[i], { type, arr: t });
-  else if (k === 'dep') d.stops[i].dep = t;
-  else if (k === 'new') d.stops.push({ ...newStop(), type: i, arr: t });
-}
-function renderHero() {
-  const d = state.cur;
-  if (!isLive(d)) { $('#hero').innerHTML = ''; return; }
-  const n = nextStep(d);
-  $('#hero').innerHTML = `<div class="hero">
-    <p class="hero-title">${esc(n.title)}</p><p class="hero-sub">${esc(n.sub)}</p>
-    ${n.pause !== undefined ? '<p class="hero-sub">Pause :</p>' + pauseChips(d.stops[n.pause].pause, n.pause) : ''}
-    ${n.btns.map(([a, t, c]) => `<button type="button" class="${c ? 'hero-alt' : 'hero-btn'}" data-act="${a}">${t}</button>`).join('')}
-    ${state.undo && state.undo.date === d.date ? '<button type="button" class="hero-link" data-act="undo">↶ Annuler le dernier pointage</button>' : ''}
-  </div>`;
-}
 
 const timeRow = (label, f, v, i) => `<div class="trow"><label>${label}<input type="time" step="900" data-f="${f}"${i === undefined ? '' : ` data-i="${i}"`} value="${esc(v)}"></label><button type="button" class="now">Maintenant</button></div>`;
 const placeCard = (k, title, d) => {
@@ -166,8 +120,8 @@ function renderEditor() {
     + `<div class="card"><p class="place-title">Indemnités du jour</p><div class="chips">
       ${Object.entries(IND).map(([k, l]) => `<button type="button" class="chip" data-ind="${k}" aria-pressed="${!!(d.ind || {})[k]}">${l}</button>`).join('')}</div>
       ${['allowLunch', 'allowDinner', 'allowNight'].every(k => !C.settingsAt(state.hist, d.date)[k]) ? '<p class="small">Montants à indiquer dans Réglages → Indemnités.</p>' : ''}</div>`
-    + (unfinished(d) ? `<button type="button" class="wide finish" data-act="finish">✅ Fin de journée</button>
-      <p class="small center">Je reste sur place : l'heure de départ du chantier est notée maintenant, pas de route du retour.</p>` : '')
+    + `<div id="finishBox"><button type="button" class="wide finish" data-finish>✅ Fin de journée</button>
+      <p class="small center">Je reste sur place : l'heure de départ du chantier est notée maintenant, pas de route du retour.</p></div>`
     + note;
   renderLive();
 }
@@ -181,7 +135,7 @@ function renderLive() { // ce qui change à chaque frappe, sans toucher aux cham
     el.querySelector('strong').textContent = a === null || b === null ? '—' : dur((b - a + 1440) % 1440);
   });
   document.querySelectorAll('#editor [data-pause]').forEach(c => c.setAttribute('aria-pressed', String(+d.stops[c.dataset.i].pause === +c.dataset.pause)));
-  renderHero();
+  if ($('#finishBox')) $('#finishBox').hidden = !unfinished(d);
   renderSummary();
 }
 function saveCur() {
@@ -202,9 +156,11 @@ $('#today').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b || b.dataset.day) return;
   const d = state.cur, i = b.dataset.i;
-  if (b.dataset.act === 'undo') { state.cur = JSON.parse(state.undo.json); state.undo = null; }
-  else if (b.dataset.act) { state.undo = { date: d.date, json: JSON.stringify(d) }; act(d, b.dataset.act, stamp()); }
-  else if (b.dataset.pause !== undefined) d.stops[i].pause = +b.dataset.pause;
+  if (b.dataset.finish !== undefined) { // fin de journée sur place : départ du chantier maintenant, pas de route du retour
+    const open = d.stops.find(s => s.arr && !s.dep);
+    if (open) open.dep = stamp();
+    Object.assign(d, { end: 'deplacement', back: '', ind: { ...d.ind, dinner: true, night: true } });
+  } else if (b.dataset.pause !== undefined) d.stops[i].pause = +b.dataset.pause;
   else if (b.dataset.type) d.stops[i].type = b.dataset.type;
   else if (b.dataset.place) {
     d[b.dataset.place] = b.dataset.v;

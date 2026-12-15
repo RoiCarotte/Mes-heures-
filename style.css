@@ -91,17 +91,6 @@ body:not(.setup) .only-setup { display: none; }
 .date-pick small { color: var(--accent); font-weight: 600; }
 .date-pick input { position: absolute; inset: 0; opacity: 0; margin: 0; min-height: 0; height: 100%; cursor: pointer; }
 
-/* Gros bouton de pointage */
-.hero { background: linear-gradient(135deg, var(--hero1), var(--hero2)); color: #fff; border-radius: 20px; padding: 18px; margin: 10px 0; }
-.hero-title { font-size: 1.5rem; font-weight: 800; margin: 0; }
-.hero-sub { margin: 2px 0 10px; opacity: .92; }
-.hero-btn, .hero-alt { display: block; width: 100%; margin-top: 10px; }
-.hero-btn { min-height: 68px; font-size: 1.25rem; background: #fff; color: #1e3a8a; box-shadow: 0 3px 10px rgb(0 0 0 / .18); }
-.hero-alt { min-height: 54px; background: rgb(255 255 255 / .14); color: #fff; border: 2px solid rgb(255 255 255 / .6); }
-.hero-link { display: block; margin: 12px auto 0; min-height: 44px; background: none; color: #fff; text-decoration: underline; font-weight: 600; }
-.hero .chip { border-color: rgb(255 255 255 / .6); color: #fff; background: transparent; }
-.hero .chip[aria-pressed="true"] { background: #fff; color: #1e3a8a; }
-
 /* Tuiles */
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .tiles.three { grid-template-columns: repeat(3, 1fr); }
