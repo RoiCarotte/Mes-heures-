@@ -158,3 +158,5 @@ body:not(.setup) .only-setup { display: none; }
 .choice { border: 1.5px solid var(--border); border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
 .choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
 .place-title { font-weight: 700; margin: 0 0 8px; }
+.tag.absent { background: var(--accent-soft); color: var(--accent); }
+#editor > .secondary:first-child { margin: 0 0 12px; }

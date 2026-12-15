@@ -1,6 +1,6 @@
 // Hors ligne : tout est mis en cache à l'installation.
 // Après une modification de l'appli, changer CACHE (v2, v3…) pour que les téléphones la récupèrent.
-const CACHE = 'mes-heures-v5';
+const CACHE = 'mes-heures-v6';
 const FILES = ['./', 'index.html', 'style.css', 'calc.js', 'app.js', 'manifest.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 

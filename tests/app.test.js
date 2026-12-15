@@ -79,6 +79,20 @@ test('appli dans le navigateur', async () => {
     await page.getByRole('button', { name: 'Historique' }).click();
     await page.locator(`[data-del="${iso}"]`).click(); // confirmation acceptée
 
+    // Absence : motif, pas d'heures, visible dans l'historique
+    await page.getByRole('button', { name: "Aujourd'hui" }).click();
+    assert.doesNotMatch(await page.textContent('#summary'), /incomplète/); // journée pas encore commencée
+    await page.getByRole('button', { name: "Absent aujourd'hui" }).click();
+    await page.getByRole('button', { name: '🤒 Maladie' }).click();
+    await page.fill('[data-f=motif]', 'grippe');
+    assert.match(await page.textContent('#hero'), /Absent : 🤒 Maladie/);
+    await page.getByRole('button', { name: 'Historique' }).click();
+    assert.match(await page.textContent('#historyList'), /Absent · 🤒 Maladie : grippe/);
+    await page.locator(`[data-edit="${iso}"]`).click();
+    await page.getByRole('button', { name: 'Je ne suis pas absent ce jour' }).click();
+    await page.getByRole('button', { name: 'Historique' }).click();
+    await page.locator(`[data-del="${iso}"]`).click();
+
     // Journée en déplacement : pas de départ ni d'arrivée maison, pas de route
     await page.getByRole('button', { name: "Aujourd'hui" }).click();
     await page.getByRole('button', { name: 'Je pars sans route payée' }).click();

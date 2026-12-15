@@ -191,3 +191,13 @@ test('arrondi au quart d\'heure supérieur (réglage par défaut)', () => {
   // sans réglage enregistré, l'arrondi est actif
   assert.equal(C.settingsAt([{ from: '', rate: 15 }], MON).quarter, true);
 });
+
+test('absence : pas d\'heures, pas signalée incomplète, comptée par motif', () => {
+  const abs = (date, type) => ({ ...A(date), back: '', absence: { type, motif: '' } });
+  const T = period([A(MON), abs(C.addDays(MON, 1), 'conge'), abs(C.addDays(MON, 2), 'conge'), abs(C.addDays(MON, 3), 'maladie')], S());
+  assert.equal(T.days, 1);
+  assert.equal(T.skipped, 0);
+  assert.deepEqual(T.absences, { conge: 2, maladie: 1 });
+  assert.equal(C.fmtDur(T.counted), '8 h 15');
+  assert.equal(eur(T.brut), eur(495 / 60 * 15 + 95 / 60 * 15));
+});

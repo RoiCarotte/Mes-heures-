@@ -58,6 +58,8 @@
   function analyzeDay(day, s) {
     const stops = day.stops || [];
     const r = { date: day.date, s, status: 'ok', problems: [] };
+    // Absence (congé, maladie, autre) : aucune heure ; le salaire n'est pas ajusté (estimation).
+    if (day.absence) return Object.assign(r, { status: 'absent', absence: day.absence.type });
     // En déplacement (hébergement), pas de trajet domicile : ni heure demandée, ni route payée.
     const fromHome = day.start !== 'deplacement', toHome = day.end !== 'deplacement';
     const seq = fromHome ? [['départ maison', day.leave]] : [];
@@ -164,9 +166,10 @@
   // Totaux d'une période [from, to]. isMonth : ajoute la base mensualisée et les retenues fixes.
   function totals(res, from, to, hist, isMonth) {
     const T = Object.fromEntries(SUM_KEYS.map(k => [k, 0]));
-    Object.assign(T, { days: 0, skipped: 0, base: 0, deductions: 0 });
+    Object.assign(T, { days: 0, skipped: 0, base: 0, deductions: 0, absences: {} });
     for (const r of res) {
       if (r.date < from || r.date > to) continue;
+      if (r.status === 'absent') { T.absences[r.absence] = (T.absences[r.absence] || 0) + 1; continue; }
       if (r.status !== 'ok') { T.skipped++; continue; }
       T.days++;
       SUM_KEYS.forEach(k => { T[k] += r[k]; });
