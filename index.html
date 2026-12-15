@@ -61,6 +61,13 @@
           <label class="check choice"><input type="radio" name="mode" value="mensualise"> Mensualisé : 151,67 h × taux + route, heures sup et majorations</label>
           <label class="check choice"><input type="radio" name="mode" value="reel"> Heures réelles : heures comptées × taux + les mêmes ajouts</label>
         </fieldset>
+        <h3 class="no-setup">Indemnités (non soumises à cotisations)</h3>
+        <p class="small no-setup">Montants de ta fiche de paie. À cocher chaque jour dans le détail de la journée.</p>
+        <div class="two no-setup">
+          <label class="field">Panier repas (€/jour)<input name="allowMeal" inputmode="decimal"></label>
+          <label class="field">Découcher (€/nuit)<input name="allowNight" inputmode="decimal"></label>
+          <label class="field">Indemnité de trajet (€/jour)<input name="allowTrip" inputmode="decimal"></label>
+        </div>
         <details class="no-setup">
           <summary>Route, heures sup, majorations, net</summary>
           <h3>Heures</h3>

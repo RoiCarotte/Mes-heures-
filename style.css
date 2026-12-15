@@ -160,3 +160,4 @@ body:not(.setup) .only-setup { display: none; }
 .place-title { font-weight: 700; margin: 0 0 8px; }
 .tag.absent { background: var(--accent-soft); color: var(--accent); }
 #editor > .secondary:first-child { margin: 0 0 12px; }
+#editor .card + .card { margin-top: 12px; }

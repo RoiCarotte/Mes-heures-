@@ -201,3 +201,17 @@ test('absence : pas d\'heures, pas signalée incomplète, comptée par motif', (
   assert.equal(C.fmtDur(T.counted), '8 h 15');
   assert.equal(eur(T.brut), eur(495 / 60 * 15 + 95 / 60 * 15));
 });
+
+test('indemnités repas et déplacement : ajoutées au net, sans cotisations ni impôt', () => {
+  const hist = S({ allowMeal: 10.5, allowNight: 50, allowTrip: 4, tax: 10 });
+  const days = week(A).map((d, i) => ({ ...d, ind: { meal: true, night: i < 4, trip: false } }));
+  const T = period(days, hist), T0 = period(week(A), hist);
+  assert.equal(T.meals, 5);
+  assert.equal(T.nights, 4);
+  assert.equal(eur(T.allow), 252.5);
+  assert.equal(eur(T.brut), eur(T0.brut));
+  assert.equal(eur(T.net), eur(T0.net + 252.5));
+  assert.equal(eur(T.tax), eur(T0.tax));
+  // une absence ne donne pas d'indemnité
+  assert.equal(period([{ ...days[0], absence: { type: 'conge' } }], hist).allow, 0);
+});

@@ -13,7 +13,9 @@ const newStop = () => ({ type: 'chantier', name: '', arr: '', dep: '', pause: 0 
 // Une nouvelle journée reprend le lieu où l'on a fini la veille (hébergement en déplacement).
 const newDay = date => {
   const y = state.days.get(C.addDays(date, -1)), start = y && y.end === 'deplacement' ? 'deplacement' : 'maison';
-  return { date, start, end: start, leave: '', stops: [newStop()], back: '', note: '' };
+  // indemnités : reprend celles du dernier jour travaillé (souvent les mêmes toute la semaine)
+  const last = [...state.days.values()].filter(x => x.date < date && !x.absence).sort((a, b) => a.date < b.date ? 1 : -1)[0];
+  return { date, start, end: start, leave: '', stops: [newStop()], back: '', note: '', ind: { ...(last && last.ind), night: start === 'deplacement' } };
 };
 const unfinished = d => !!d && (!!d.leave || d.stops.some(s => s.arr)) && C.analyzeDay(d, C.DEFAULTS).status === 'incomplete';
 
@@ -65,6 +67,7 @@ const PAUSES = [0, 15, 30, 45, 60, 90];
 const pauseChips = (v, i) => `<div class="chips" role="group" aria-label="Pause">${PAUSES.map(p =>
   `<button type="button" class="chip" data-pause="${p}" data-i="${i}" aria-pressed="${+v === p}">${p ? p + ' min' : 'Aucune'}</button>`).join('')}</div>`;
 
+const IND = { meal: '🍽️ Panier repas', night: '🛏️ Découcher', trip: '🚗 Indemnité de trajet' };
 const ABS = { conge: '🌴 Congé', maladie: '🤒 Maladie', autre: '📝 Autre' };
 const absText = a => ABS[a.type] + (a.motif ? ' : ' + a.motif : '');
 function nextStep(d) {
@@ -85,10 +88,10 @@ function nextStep(d) {
 function act(d, a, t) {
   const [k, i, type] = a.split(':');
   if (k === 'leave') Object.assign(d, { start: 'maison', leave: t });
-  else if (k === 'back') Object.assign(d, { end: 'maison', back: t });
+  else if (k === 'back') Object.assign(d, { end: 'maison', back: t, ind: { ...d.ind, night: false } });
   else if (k === 'start') d.start = 'deplacement';
   else if (k === 'absent') d.absence = { type: 'conge', motif: '' };
-  else if (k === 'end') Object.assign(d, { end: 'deplacement', back: '' });
+  else if (k === 'end') Object.assign(d, { end: 'deplacement', back: '', ind: { ...d.ind, night: true } });
   else if (k === 'arr') Object.assign(d.stops[i], { type, arr: t });
   else if (k === 'dep') d.stops[i].dep = t;
   else if (k === 'new') d.stops.push({ ...newStop(), type: i, arr: t });
@@ -150,6 +153,9 @@ function renderEditor() {
     + '<button type="button" id="addStop" class="secondary">+ Ajouter un chantier</button>'
     + (d.end === 'deplacement' ? '' : leg(n))
     + placeCard('end', 'Fin de journée', d)
+    + `<div class="card"><p class="place-title">Indemnités du jour</p><div class="chips">
+      ${Object.entries(IND).map(([k, l]) => `<button type="button" class="chip" data-ind="${k}" aria-pressed="${!!(d.ind || {})[k]}">${l}</button>`).join('')}</div>
+      ${['allowMeal', 'allowNight', 'allowTrip'].every(k => !C.settingsAt(state.hist, d.date)[k]) ? '<p class="small">Montants à indiquer dans Réglages → Indemnités.</p>' : ''}</div>`
     + note;
   renderLive();
 }
@@ -162,7 +168,7 @@ function renderLive() { // ce qui change à chaque frappe, sans toucher aux cham
     el.querySelector('span').textContent = k === 0 || k === d.stops.length ? 'Route domicile' : 'Route entre arrêts';
     el.querySelector('strong').textContent = a === null || b === null ? '—' : dur((b - a + 1440) % 1440);
   });
-  document.querySelectorAll('#editor .chip').forEach(c => c.setAttribute('aria-pressed', String(+d.stops[c.dataset.i].pause === +c.dataset.pause)));
+  document.querySelectorAll('#editor [data-pause]').forEach(c => c.setAttribute('aria-pressed', String(+d.stops[c.dataset.i].pause === +c.dataset.pause)));
   renderHero();
   renderSummary();
 }
@@ -188,7 +194,10 @@ $('#today').addEventListener('click', e => {
   else if (b.dataset.act) { state.undo = { date: d.date, json: JSON.stringify(d) }; act(d, b.dataset.act, stamp()); }
   else if (b.dataset.pause !== undefined) d.stops[i].pause = +b.dataset.pause;
   else if (b.dataset.type) d.stops[i].type = b.dataset.type;
-  else if (b.dataset.place) d[b.dataset.place] = b.dataset.v;
+  else if (b.dataset.place) {
+    d[b.dataset.place] = b.dataset.v;
+    if (b.dataset.place === 'end') d.ind = { ...d.ind, night: b.dataset.v === 'deplacement' }; // nuit sur place = découcher
+  } else if (b.dataset.ind) d.ind = { ...d.ind, [b.dataset.ind]: !(d.ind || {})[b.dataset.ind] };
   else if (b.dataset.abs === 'none') delete d.absence;
   else if (b.dataset.abs) d.absence = { type: b.dataset.abs, motif: d.absence ? d.absence.motif : '' };
   else if (b.classList.contains('now')) {
@@ -223,7 +232,7 @@ function renderSummary() {
   if (r.status === 'ok') {
     h = `<div class="tiles">${tile('Travail', dur(r.work))}${tile('Heures comptées', dur(r.counted))}${tile('Route domicile', dur(r.home))}${tile('Total journée', dur(r.total), 'accent')}</div>`;
     const extra = [r.inter > 0 && `Route entre arrêts ${dur(r.inter)}`, r.ot1 + r.ot2 > 0 && `Heures sup ${dur(r.ot1 + r.ot2)}`,
-      r.night > 0 && `Nuit ${dur(r.night)}`, r.special > 0 && `Dimanche/férié ${dur(r.special)}`].filter(Boolean);
+      r.night > 0 && `Nuit ${dur(r.night)}`, r.special > 0 && `Dimanche/férié ${dur(r.special)}`, r.allow > 0 && `Indemnités ${eur(r.allow)}`].filter(Boolean);
     if (extra.length) h += `<p class="small">${extra.join(' · ')}</p>`;
   } else if (r.status === 'absent') h = `<p class="small">Absent : ${esc(absText(d.absence))}. Aucune heure comptée.</p>`;
   else if (isLive(d) && r.status === 'incomplete') h = '<p class="small">Journée en cours : les totaux du jour s\'affichent en fin de journée.</p>';
@@ -286,6 +295,7 @@ function periodHtml(T, isMonth, s) {
     T.majo > 0 && ['Majorations nuit, dimanche, férié', eur(T.majo)],
     ['Brut total', eur(T.brut), 'strong'],
     T.deductions > 0 && ['Retenues fixes', '− ' + eur(T.deductions)],
+    T.allow > 0 && ['Indemnités repas et déplacement (non soumises)', '+ ' + eur(T.allow)],
     ['Net avant impôt', eur(T.net), 'strong'],
     ['Impôt estimé', '− ' + eur(T.tax)],
     ['Net après impôt', eur(T.netAfter), 'strong'],
@@ -297,6 +307,7 @@ function periodHtml(T, isMonth, s) {
     ['Route domicile', dur(T.home)],
     ['Total', dur(T.total), 'strong'],
     ['Jours travaillés', T.days],
+    T.meals + T.nights + T.trips > 0 && ['Indemnités', `Paniers ${T.meals} · Découchers ${T.nights} · Trajets ${T.trips}`],
     Object.keys(T.absences).length > 0 && ["Jours d'absence", Object.entries(T.absences).map(([k, n]) => `${ABS[k]} ${n}`).join(' · ')],
     [`Heures sup à ${s.ot1} %`, dur(T.ot1)],
     [`Heures sup à ${s.ot2} %`, dur(T.ot2)],
@@ -397,14 +408,14 @@ const csvCell = v => /[;"\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""'
 $('#csvBtn').addEventListener('click', () => {
   const ym = $('#csvMonth').value;
   if (!ym) return;
-  const head = ['Date', 'Statut', 'Départ maison', 'Arrêts', 'Arrivée maison', 'Travail', 'Route entre arrêts', 'Route domicile', 'Heures comptées', 'Total', 'HS 1re majoration', 'HS 2e majoration', 'Nuit', 'Dimanche/férié', 'Brut jour (€)', 'Note'];
+  const head = ['Date', 'Statut', 'Départ maison', 'Arrêts', 'Arrivée maison', 'Travail', 'Route entre arrêts', 'Route domicile', 'Heures comptées', 'Total', 'HS 1re majoration', 'HS 2e majoration', 'Nuit', 'Dimanche/férié', 'Brut jour (€)', 'Indemnités (€)', 'Note'];
   const lines = results().filter(r => r.date.startsWith(ym)).map(r => {
     const d = state.days.get(r.date), ok = r.status === 'ok';
     const stops = d.stops.map(s => `${s.type === 'entreprise' ? 'Entreprise' : 'Chantier'}${s.name ? ' ' + s.name : ''} ${s.arr}-${s.dep}${+s.pause ? ` (pause ${s.pause} min)` : ''}`).join(' | ');
     const t = k => ok ? hm(r[k]) : '';
     return [r.date, ok ? 'OK' : r.status === 'absent' ? 'Absent ' + absText(d.absence).replace(/^\S+ /, '') : r.status === 'incomplete' ? 'Incomplète' : 'Incohérente', d.start === 'deplacement' ? 'Route non payée' : d.leave, stops, d.end === 'deplacement' ? 'Route non payée' : d.back,
       t('work'), t('inter'), t('home'), t('counted'), t('total'), t('ot1'), t('ot2'), t('night'), t('special'),
-      ok ? (r.rest + r.otBrut).toFixed(2).replace('.', ',') : '', d.note || ''];
+      ok ? (r.rest + r.otBrut).toFixed(2).replace('.', ',') : '', ok ? r.allow.toFixed(2).replace('.', ',') : '', d.note || ''];
   });
   download(`heures-${ym}.csv`, '﻿' + [head, ...lines].map(l => l.map(csvCell).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
 });
