@@ -1,6 +1,6 @@
 // Hors ligne : tout est mis en cache à l'installation.
 // Changer CACHE (v12, v13…) à chaque modification : le numéro est affiché dans Réglages.
-const CACHE = 'mes-heures-v16';
+const CACHE = 'mes-heures-v17';
 const FILES = ['./', 'index.html', 'style.css', 'calc.js', 'app.js', 'manifest.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 

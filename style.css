@@ -94,6 +94,7 @@ body:not(.setup) .only-setup { display: none; }
 /* Tuiles */
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .tiles.three { grid-template-columns: repeat(3, 1fr); }
+.tiles.auto { grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); }
 .tile { background: var(--bg); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; }
 .tile span { color: var(--muted); font-size: .85rem; font-weight: 600; }
 .tile strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
@@ -153,3 +154,4 @@ body:not(.setup) .only-setup { display: none; }
 #editor > .secondary:first-child { margin: 0 0 12px; }
 #editor .card + .card { margin-top: 12px; }
 .finish { min-height: 60px; font-size: 1.15rem; margin-top: 16px; }
+.tiles.auto strong { font-size: 1.1rem; white-space: nowrap; }

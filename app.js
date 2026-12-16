@@ -1,6 +1,6 @@
 'use strict';
 const C = window.Calc;
-const VERSION = 16; // même numéro que CACHE dans sw.js (vérifié par les tests)
+const VERSION = 17; // même numéro que CACHE dans sw.js (vérifié par les tests)
 const $ = s => document.querySelector(s);
 const pad = n => String(n).padStart(2, '0');
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -220,7 +220,9 @@ function renderSummary() {
 
 // ---------- Historique ----------
 // Pour recopier vite sur la déclaration d'heures : travail sur place, toute la route, total.
-const hoursTiles = (x, c = '') => `<div class="tiles three">${tile('Travail', dur(x.work), c)}${tile('Route', dur(x.inter + x.home), c)}${tile('Total', dur(x.total), c)}</div>`;
+// Route, nuit et dimanche/férié n'apparaissent que s'il y en a.
+const hoursTiles = (x, c = '') => `<div class="tiles auto">${tile('Travail', dur(x.work), c)}${x.inter + x.home ? tile('Route', dur(x.inter + x.home), c) : ''}${
+  x.night + x.specialNight ? tile('Nuit', dur(x.night + x.specialNight), c) : ''}${x.special ? tile('Dim./férié', dur(x.special), c) : ''}${tile('Total', dur(x.total), c)}</div>`;
 function renderHistory() {
   const res = results().reverse(), all = results();
   if (!res.length) { $('#historyList').innerHTML = '<p class="card">Aucune journée enregistrée.</p>'; return; }
