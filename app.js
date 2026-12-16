@@ -1,6 +1,6 @@
 'use strict';
 const C = window.Calc;
-const VERSION = 17; // même numéro que CACHE dans sw.js (vérifié par les tests)
+const VERSION = 18; // même numéro que CACHE dans sw.js (vérifié par les tests)
 const $ = s => document.querySelector(s);
 const pad = n => String(n).padStart(2, '0');
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };

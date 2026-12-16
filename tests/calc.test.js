@@ -232,3 +232,8 @@ test('découcher Paris : montant à part', () => {
   assert.equal(T.nightsParis, 2);
   assert.equal(eur(T.allow), 3 * 50 + 2 * 80);
 });
+
+test('nuit de 21 h à 5 h', () => {
+  const d = { date: '2026-03-10', leave: '03:30', stops: [stop('04:00', '07:00')], back: '07:30' };
+  assert.equal(C.fmtDur(day(d).night), '1 h 00'); // 4 h – 5 h seulement
+});

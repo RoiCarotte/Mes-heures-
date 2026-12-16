@@ -13,7 +13,7 @@
     allowLunch: 0, allowDinner: 0, allowNight: 0, allowNightParis: 0, // indemnités en € (non soumises), cochées jour par jour
   };
   const MONTH_HOURS = 151.67;
-  const NIGHT_START = 21 * 60, NIGHT_END = 6 * 60;
+  const NIGHT_START = 21 * 60, NIGHT_END = 5 * 60; // nuit 21 h – 5 h (règle de l'entreprise)
 
   const pad = n => String(n).padStart(2, '0');
   const toMin = s => /^\d{1,2}:\d{2}$/.test(s || '') ? +s.split(':')[0] * 60 + +s.split(':')[1] : null;
