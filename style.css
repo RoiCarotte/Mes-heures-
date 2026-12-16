@@ -125,7 +125,9 @@ body:not(.setup) .only-setup { display: none; }
 #editor .secondary { margin: 10px 0; }
 
 /* Historique */
-.week-head { display: flex; justify-content: space-between; font-size: .95rem; color: var(--muted); margin: 20px 4px 6px; }
+.week-head { margin: 20px 0 6px; }
+.week-head h2 { font-size: .95rem; color: var(--muted); margin: 0 4px 6px; }
+.day-main .tiles { margin-top: 8px; }
 .days { list-style: none; padding: 0; margin: 0; }
 .days li { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px; margin: 8px 0; }
 .day-main { display: flex; flex-direction: column; }

@@ -1,6 +1,6 @@
 'use strict';
 const C = window.Calc;
-const VERSION = 15; // même numéro que CACHE dans sw.js (vérifié par les tests)
+const VERSION = 16; // même numéro que CACHE dans sw.js (vérifié par les tests)
 const $ = s => document.querySelector(s);
 const pad = n => String(n).padStart(2, '0');
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -219,6 +219,8 @@ function renderSummary() {
 }
 
 // ---------- Historique ----------
+// Pour recopier vite sur la déclaration d'heures : travail sur place, toute la route, total.
+const hoursTiles = (x, c = '') => `<div class="tiles three">${tile('Travail', dur(x.work), c)}${tile('Route', dur(x.inter + x.home), c)}${tile('Total', dur(x.total), c)}</div>`;
 function renderHistory() {
   const res = results().reverse(), all = results();
   if (!res.length) { $('#historyList').innerHTML = '<p class="card">Aucune journée enregistrée.</p>'; return; }
@@ -229,13 +231,13 @@ function renderHistory() {
       if (week) h += '</ul>';
       week = mon;
       const W = C.totals(all, mon, C.addDays(mon, 6), state.hist);
-      h += `<h2 class="week-head"><span>Semaine du ${fdate(mon, { day: 'numeric', month: 'short', year: 'numeric' })}</span><span>${dur(W.counted)}</span></h2><ul class="days">`;
+      h += `<div class="week-head"><h2>Semaine du ${fdate(mon, { day: 'numeric', month: 'short', year: 'numeric' })}</h2>${hoursTiles(W, 'accent')}</div><ul class="days">`;
     }
     const d = state.days.get(r.date);
     h += `<li>
       <div class="day-main"><strong>${fdate(r.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</strong>
       ${r.status === 'absent' ? `<span class="tag absent">Absent · ${esc(absText(d.absence))}</span>`
-        : r.status === 'ok' ? `<span class="small">${dur(r.counted)} comptées · total ${dur(r.total)}</span>`
+        : r.status === 'ok' ? hoursTiles(r)
         : `<span class="tag">${r.status === 'incomplete' ? 'Incomplète' : 'Incohérente'}</span>`}
       ${d.note ? `<span class="small">${esc(d.note)}</span>` : ''}</div>
       <div class="acts"><button type="button" data-edit="${r.date}">Modifier</button><button type="button" class="danger" data-del="${r.date}">Supprimer</button></div>

@@ -97,7 +97,7 @@ test('appli dans le navigateur', async () => {
     await page.reload();
     await page.getByRole('button', { name: 'Historique' }).click();
     await page.getByText('lundi 9 mars 2026').waitFor();
-    assert.match(await page.textContent('#historyList'), /8 h 15 comptées · total 10 h 00/);
+    assert.match(await page.textContent('#historyList'), /Travail8 h 15Route1 h 45Total10 h 00/);
     assert.match(await page.textContent('#historyList'), /Incomplète/);
 
     // Totaux
