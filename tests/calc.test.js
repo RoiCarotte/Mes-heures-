@@ -247,3 +247,17 @@ test('route entre arrêts de nuit et le dimanche : pas de majoration', () => {
   assert.equal(r.special, 60);
   assert.equal(eur(r.rest), eur(3 * 15 + 30 / 60 * 15 * 0.5 + 30 / 60 * 15 * 0.6)); // 53,25 €
 });
+
+test('retour à la maison en milieu de journée, puis départ le soir', () => {
+  // 4:45 maison → 6:45-8:15 chantier → 8:30-11:15 chantier → 12:45 maison, repos → 18:15 départ → 23:00 arrivée
+  const d = { date: '2026-03-10', leave: '04:45', back: '23:00', stops: [stop('06:45', '08:15'), stop('08:30', '11:15'),
+    { type: 'maison', name: '', arr: '12:45', dep: '18:15', pause: 0 }] };
+  const r = day(d);
+  assert.equal(r.status, 'ok');
+  assert.equal(C.fmtDur(r.work), '4 h 15');
+  assert.equal(C.fmtDur(r.inter), '0 h 15');
+  assert.equal(C.fmtDur(r.home), '8 h 15'); // 2 h + 1 h 30 + 4 h 45
+  assert.equal(C.fmtDur(r.total), '12 h 45');
+  assert.equal(r.night, 0); // la route de 21 h à 23 h n'est pas majorée
+  assert.equal(eur(r.rest), eur(12.75 * 15));
+});

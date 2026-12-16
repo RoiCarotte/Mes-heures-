@@ -1,6 +1,6 @@
 'use strict';
 const C = window.Calc;
-const VERSION = 19; // même numéro que CACHE dans sw.js (vérifié par les tests)
+const VERSION = 20; // même numéro que CACHE dans sw.js (vérifié par les tests)
 const $ = s => document.querySelector(s);
 const pad = n => String(n).padStart(2, '0');
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -81,22 +81,23 @@ const placeCard = (k, title, d) => {
     <button type="button" data-place="${k}" data-v="maison" aria-pressed="${!away}">🏠 Route payée</button>
     <button type="button" data-place="${k}" data-v="deplacement" aria-pressed="${away}">🚫 Non payée</button></div>
     ${away ? `<p class="small">${k === 'start' ? "Route de l'aller" : 'Route du retour'} non payée (déplacement) : pas d'heure à saisir, elle n'est pas comptée.</p>`
-      : k === 'start' ? timeRow('Départ maison', 'leave', d.leave) : timeRow('Arrivée maison', 'back', d.back)}</div>`;
+      : k === 'start' ? timeRow('Départ maison', 'leave', d.leave) : timeRow('Arrivée maison ou hébergement', 'back', d.back)}</div>`;
 };
 const leg = k => `<div class="leg" data-leg="${k}">🚗 <span></span> <strong></strong></div>`;
 const stopCard = (st, i, n) => `<fieldset class="card stop"><legend class="sr-only">Arrêt ${i + 1}</legend>
   <div class="stop-head"><span class="badge">${i + 1}</span>
     <div class="seg">
-      <button type="button" data-type="chantier" data-i="${i}" aria-pressed="${st.type !== 'entreprise'}">🏗️ Chantier</button>
+      <button type="button" data-type="chantier" data-i="${i}" aria-pressed="${st.type !== 'entreprise' && st.type !== 'maison'}">🏗️ Chantier</button>
       <button type="button" data-type="entreprise" data-i="${i}" aria-pressed="${st.type === 'entreprise'}">🏢 Entreprise</button>
+      <button type="button" data-type="maison" data-i="${i}" aria-pressed="${st.type === 'maison'}">🏠 Maison</button>
     </div>
     ${n > 1 ? `<button type="button" class="icon-btn danger del-stop" data-i="${i}" aria-label="Supprimer cet arrêt">✕</button>` : ''}
   </div>
   <input data-f="name" data-i="${i}" value="${esc(st.name)}" placeholder="Nom (facultatif)" aria-label="Nom de l'arrêt ${i + 1}">
   ${timeRow('Arrivée', 'arr', st.arr, i)}
   ${timeRow('Départ', 'dep', st.dep, i)}
-  <div class="pause-row"><span>Pause</span>${pauseChips(st.pause, i)}
-    <label class="pause-num">Autre<input type="number" inputmode="numeric" min="0" step="15" data-f="pause" data-i="${i}" value="${+st.pause || 0}"> min</label></div>
+  ${st.type === 'maison' ? '<p class="small">Passage à la maison : ce temps n\'est pas compté, les trajets sont de la route domicile.</p>' : `<div class="pause-row"><span>Pause</span>${pauseChips(st.pause, i)}
+    <label class="pause-num">Autre<input type="number" inputmode="numeric" min="0" step="15" data-f="pause" data-i="${i}" value="${+st.pause || 0}"> min</label></div>`}
 </fieldset>`;
 
 function renderEditor() {
@@ -133,7 +134,8 @@ function renderLive() { // ce qui change à chaque frappe, sans toucher aux cham
   seq.push(d.back);
   document.querySelectorAll('[data-leg]').forEach(el => {
     const k = +el.dataset.leg, a = C.toMin(seq[2 * k]), b = C.toMin(seq[2 * k + 1]);
-    el.querySelector('span').textContent = k === 0 || k === d.stops.length ? 'Route domicile' : 'Route entre arrêts';
+    const home = k === 0 || k === d.stops.length || d.stops[k].type === 'maison' || d.stops[k - 1].type === 'maison';
+    el.querySelector('span').textContent = home ? 'Route domicile' : 'Route entre arrêts';
     el.querySelector('strong').textContent = a === null || b === null ? '—' : dur((b - a + 1440) % 1440);
   });
   document.querySelectorAll('#editor [data-pause]').forEach(c => c.setAttribute('aria-pressed', String(+d.stops[c.dataset.i].pause === +c.dataset.pause)));
@@ -388,7 +390,7 @@ $('#csvBtn').addEventListener('click', () => {
   const head = ['Date', 'Statut', 'Départ maison', 'Arrêts', 'Arrivée maison', 'Travail', 'Route entre arrêts', 'Route domicile', 'Total', 'HS 1re majoration', 'HS 2e majoration', 'Nuit', 'Dimanche/férié', 'Brut jour (€)', 'Indemnités (€)', 'Note'];
   const lines = results().filter(r => r.date.startsWith(ym)).map(r => {
     const d = state.days.get(r.date), ok = r.status === 'ok';
-    const stops = d.stops.map(s => `${s.type === 'entreprise' ? 'Entreprise' : 'Chantier'}${s.name ? ' ' + s.name : ''} ${s.arr}-${s.dep}${+s.pause ? ` (pause ${s.pause} min)` : ''}`).join(' | ');
+    const stops = d.stops.map(s => `${s.type === 'entreprise' ? 'Entreprise' : s.type === 'maison' ? 'Maison' : 'Chantier'}${s.name ? ' ' + s.name : ''} ${s.arr}-${s.dep}${+s.pause ? ` (pause ${s.pause} min)` : ''}`).join(' | ');
     const t = k => ok ? hm(r[k]) : '';
     return [r.date, ok ? 'OK' : r.status === 'absent' ? 'Absent ' + absText(d.absence).replace(/^\S+ /, '') : r.status === 'incomplete' ? 'Incomplète' : 'Incohérente', d.start === 'deplacement' ? 'Route non payée' : d.leave, stops, d.end === 'deplacement' ? 'Route non payée' : d.back,
       t('work'), t('inter'), t('home'), t('total'), t('ot1'), t('ot2'), t('night'), t('special'),

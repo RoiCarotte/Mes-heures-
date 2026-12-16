@@ -65,7 +65,7 @@
     const fromHome = day.start !== 'deplacement', toHome = day.end !== 'deplacement';
     const seq = fromHome ? [['départ maison', day.leave]] : [];
     stops.forEach((st, i) => {
-      const n = `${st.type === 'entreprise' ? 'entreprise' : 'chantier'} ${i + 1}`;
+      const n = `${st.type === 'entreprise' || st.type === 'maison' ? st.type : 'chantier'} ${i + 1}`;
       seq.push([`arrivée ${n}`, st.arr], [`départ ${n}`, st.dep]);
     });
     if (toHome) seq.push(['arrivée maison', day.back]);
@@ -87,7 +87,7 @@
     // pause arrondie au quart inférieur : le temps de travail est arrondi au quart supérieur
     const pauseOf = st => s.quarter ? Math.floor((+st.pause || 0) / 15) * 15 : +st.pause || 0;
     stops.forEach((st, i) => {
-      if (pauseOf(st) > t[2 + 2 * i] - t[1 + 2 * i]) r.problems.push(`pause plus longue que la présence à l'arrêt ${i + 1}`);
+      if (st.type !== 'maison' && pauseOf(st) > t[2 + 2 * i] - t[1 + 2 * i]) r.problems.push(`pause plus longue que la présence à l'arrêt ${i + 1}`);
     });
     if (r.problems.length) { r.status = 'incoherent'; return r; }
 
@@ -106,18 +106,21 @@
           if (mins[i] && mins[i].endsWith('N') === night) { mins[i] = null; pause--; }
       mins.forEach(k => k && B[k]++);
     };
-    let work = 0, inter = 0;
+    // Arrêt « maison » en milieu de journée : temps non compté, trajets pour y aller et en repartir = route domicile.
+    let work = 0, inter = 0, homeMid = 0;
     stops.forEach((st, i) => {
       const a = t[1 + 2 * i], b = t[2 + 2 * i], p = pauseOf(st);
-      work += b - a - p;
-      add(a, b, p);
-      if (i) inter += a - t[2 * i]; // route entre arrêts : route simple, sans majoration
+      if (st.type !== 'maison') { work += b - a - p; add(a, b, p); }
+      if (i) { // route entre arrêts : route simple, sans majoration
+        if (st.type === 'maison' || stops[i - 1].type === 'maison') homeMid += a - t[2 * i];
+        else inter += a - t[2 * i];
+      }
     });
     const leg1 = t[1] - t[0], leg2 = t[t.length - 1] - t[t.length - 2];
     const unpaid = st => st.type === 'entreprise' && !s.payHomeCompany;
     Object.assign(r, {
-      work, inter, counted: work, home: leg1 + leg2,
-      homePaid: (unpaid(stops[0]) ? 0 : leg1) + (unpaid(stops[stops.length - 1]) ? 0 : leg2),
+      work, inter, counted: work, home: leg1 + leg2 + homeMid,
+      homePaid: (unpaid(stops[0]) ? 0 : leg1) + (unpaid(stops[stops.length - 1]) ? 0 : leg2) + homeMid,
       night: B.N, special: B.FD + B.FN + B.MD + B.MN, specialNight: B.FN + B.MN,
       // minutes × pourcentage de majoration (sur le taux de base)
       majoPct: B.N * s.night + B.FD * s.sunday + B.FN * (s.sunday + s.nightExtra) + B.MD * s.mayDay + B.MN * (s.mayDay + s.nightExtra),
