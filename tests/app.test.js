@@ -46,7 +46,7 @@ test('appli dans le navigateur', async () => {
     assert.equal(await page.inputValue('[data-f=back]'), '17:30'); // arrondi au quart d'heure supérieur
     const sum = await page.textContent('#summary');
     assert.match(sum, /Travail8 h 15/);
-    assert.match(sum, /Total journée10 h 00/);
+    assert.match(sum, /Total10 h 00/);
 
     // Ajouter puis supprimer un chantier (confirmation acceptée)
     await page.getByRole('button', { name: '+ Ajouter un chantier' }).click();
@@ -88,7 +88,7 @@ test('appli dans le navigateur', async () => {
     assert.equal(await page.getAttribute('[data-ind=nightParis]', 'aria-pressed'), 'true');
     await page.click('[data-ind=lunch]');
     assert.equal(await page.getAttribute('[data-ind=lunch]', 'aria-pressed'), 'true');
-    assert.match(await page.textContent('#summary'), /Route domicile0 h 00/);
+    assert.doesNotMatch(await page.textContent('#summary'), /Route/); // pas de route ce jour-là
     await page.getByRole('button', { name: 'Historique' }).click();
     await page.locator(`[data-del="${iso}"]`).click(); // confirmation acceptée
 
@@ -118,7 +118,7 @@ test('appli dans le navigateur', async () => {
     await page.getByRole('button', { name: 'Totaux' }).click();
     for (let i = 0; i < 60 && !(await page.textContent('#periodLabel')).includes('du 9 mars'); i++) await page.getByRole('button', { name: 'Période précédente' }).click();
     const week = (await page.textContent('#periodBody')).replace(/\s/g, ' ');
-    assert.match(week, /Heures comptées41 h 15/);
+    assert.match(week, /Travail41 h 15/);
     assert.match(week, /Brut total760,94 €/);
     assert.match(week, /Net avant impôt606,79 €/);
     await page.screenshot({ path: path.join(__dirname, 'totaux.png'), fullPage: true });

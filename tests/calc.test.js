@@ -25,7 +25,7 @@ test('2. journée B', () => {
   const r = day(Bday(MON));
   assert.equal(C.fmtDur(r.work), '7 h 45');
   assert.equal(C.fmtDur(r.inter), '0 h 30');
-  assert.equal(C.fmtDur(r.counted), '8 h 15');
+  assert.equal(C.fmtDur(r.counted), '7 h 45'); // la route entre arrêts n'est plus du travail
   assert.equal(C.fmtDur(r.total), '9 h 50');
 });
 
@@ -39,10 +39,12 @@ test('3. cinq journées A', () => {
   assert.equal(eur(T.net), 606.79);
 });
 
-test('4. cinq journées B = mêmes montants', () => {
+test('4. cinq journées B : route entre arrêts payée simple, hors heures sup', () => {
   const T = period(week(Bday), S());
-  assert.equal(eur(T.brut), 760.94);
-  assert.equal(eur(T.net), 606.79);
+  assert.equal(C.fmtDur(T.counted), '38 h 45');
+  assert.equal(C.fmtDur(T.ot1), '3 h 45');
+  // 35 h × 15 + 3 h 45 × 15 × 1,25 + route (2 h 30 + 7 h 55) × 15
+  assert.equal(eur(T.brut), 751.56);
 });
 
 test('5. six journées A', () => {
@@ -74,7 +76,8 @@ test('7. mensualisé, seule semaine du mois', () => {
 test('8. entreprise puis chantier', () => {
   const d = { date: MON, leave: '06:30', stops: [stop('07:00', '07:15', 0, 'entreprise'), stop('08:00', '12:00')], back: '13:00' };
   const T = period([d], S());
-  assert.equal(C.fmtDur(T.counted), '5 h 00');
+  assert.equal(C.fmtDur(T.counted), '4 h 15');
+  assert.equal(C.fmtDur(T.inter), '0 h 45');
   assert.equal(C.fmtDur(T.home), '1 h 30');
   assert.equal(eur(T.brut), 97.5);
   // sans payer le trajet domicile-entreprise : seuls 30 min (aller) ne sont pas payées
@@ -236,4 +239,11 @@ test('découcher Paris : montant à part', () => {
 test('nuit de 21 h à 5 h', () => {
   const d = { date: '2026-03-10', leave: '03:30', stops: [stop('04:00', '07:00')], back: '07:30' };
   assert.equal(C.fmtDur(day(d).night), '1 h 00'); // 4 h – 5 h seulement
+});
+
+test('route entre arrêts de nuit et le dimanche : pas de majoration', () => {
+  const d = { date: '2026-03-15', leave: '20:00', stops: [stop('20:30', '21:00'), stop('22:00', '22:30')], back: '23:00' };
+  const r = day(d); // dimanche : 1 h de travail majorée, 2 h de route simple (1 h entre arrêts, 1 h domicile)
+  assert.equal(r.special, 60);
+  assert.equal(eur(r.rest), eur(3 * 15 + 30 / 60 * 15 * 0.5 + 30 / 60 * 15 * 0.6)); // 53,25 €
 });

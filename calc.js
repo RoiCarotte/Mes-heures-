@@ -111,19 +111,21 @@
       const a = t[1 + 2 * i], b = t[2 + 2 * i], p = pauseOf(st);
       work += b - a - p;
       add(a, b, p);
-      if (i) { inter += a - t[2 * i]; add(t[2 * i], a, 0); }
+      if (i) inter += a - t[2 * i]; // route entre arrêts : route simple, sans majoration
     });
     const leg1 = t[1] - t[0], leg2 = t[t.length - 1] - t[t.length - 2];
     const unpaid = st => st.type === 'entreprise' && !s.payHomeCompany;
     Object.assign(r, {
-      work, inter, counted: work + inter, home: leg1 + leg2,
+      work, inter, counted: work, home: leg1 + leg2,
       homePaid: (unpaid(stops[0]) ? 0 : leg1) + (unpaid(stops[stops.length - 1]) ? 0 : leg2),
       night: B.N, special: B.FD + B.FN + B.MD + B.MN, specialNight: B.FN + B.MN,
       // minutes × pourcentage de majoration (sur le taux de base)
       majoPct: B.N * s.night + B.FD * s.sunday + B.FN * (s.sunday + s.nightExtra) + B.MD * s.mayDay + B.MN * (s.mayDay + s.nightExtra),
     });
-    r.total = r.counted + r.home;
-    r.pool = r.counted + (s.homeInOT ? r.homePaid : 0); // heures qui comptent pour les heures sup
+    r.total = work + inter + r.home;
+    // Toute la route (domicile et entre arrêts) est de la route simple : taux de base, hors heures sup sauf réglage.
+    r.routePaid = r.homePaid + inter;
+    r.pool = work + (s.homeInOT ? r.routePaid : 0); // heures qui comptent pour les heures sup
     return r;
   }
 
@@ -144,7 +146,7 @@
 
       const rate = s.rate / 60, c = s.cotis / 100, repos = s.majoMode === 'repos';
       r.basePay = s.mode === 'reel' ? (r.pool - r.ot1 - r.ot2) * rate : 0; // mensualisé : dans la base du mois
-      r.homePay = s.homeInOT ? 0 : r.homePaid * rate;
+      r.homePay = s.homeInOT ? 0 : r.routePaid * rate; // paie de toute la route
       r.otBrut1 = r.ot1 * rate * (1 + s.ot1 / 100);
       r.otBrut2 = r.ot2 * rate * (1 + s.ot2 / 100);
       r.otBrut = r.otBrut1 + r.otBrut2;
