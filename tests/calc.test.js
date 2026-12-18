@@ -202,7 +202,7 @@ test('absence : pas d\'heures, pas signalée incomplète, comptée par motif', (
   assert.equal(T.skipped, 0);
   assert.deepEqual(T.absences, { conge: 2, maladie: 1 });
   assert.equal(C.fmtDur(T.counted), '8 h 15');
-  assert.equal(eur(T.brut), eur(495 / 60 * 15 + 95 / 60 * 15));
+  assert.equal(eur(T.brut), eur(495 / 60 * 15 + 95 / 60 * 15 + 2 * 7 * 15)); // + 2 jours de congé payés
 });
 
 test('indemnités repas et déplacement : ajoutées au net, sans cotisations ni impôt', () => {
@@ -260,4 +260,15 @@ test('retour à la maison en milieu de journée, puis départ le soir', () => {
   assert.equal(C.fmtDur(r.total), '12 h 45');
   assert.equal(r.night, 0); // la route de 21 h à 23 h n'est pas majorée
   assert.equal(eur(r.rest), eur(12.75 * 15));
+});
+
+test('congé payé en heures réelles, déjà dans la base en mensualisé ; maladie non payée', () => {
+  const abs = (date, type) => ({ date, stops: [], absence: { type, motif: '' } });
+  const days = [A(MON), abs(C.addDays(MON, 1), 'conge'), abs(C.addDays(MON, 2), 'maladie')];
+  const T = period(days, S());
+  assert.equal(eur(T.congePay), 105); // 7 h × 15 €
+  assert.equal(eur(T.brut), eur(590 / 60 * 15 + 105));
+  assert.equal(eur(T.net), eur((590 / 60 * 15 + 105) * 0.78));
+  assert.equal(T.ot1, 0); // le congé ne compte pas pour les heures sup
+  assert.equal(period(days, S({ mode: 'mensualise' })).congePay, 0);
 });

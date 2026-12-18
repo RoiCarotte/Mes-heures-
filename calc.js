@@ -10,6 +10,7 @@
     otThreshold: 35, otBand: 8, ot1: 25, ot2: 50,
     night: 50, sunday: 50, mayDay: 100, nightExtra: 10, majoMode: 'salaire', // 'salaire' | 'repos'
     cotis: 22, otReduction: 11.31, otTaxCap: 7500, fixedDeductions: 0,
+    congeHours: 7, // heures payées par jour de congé (mode heures réelles ; en mensualisé, déjà dans la base)
     allowLunch: 0, allowDinner: 0, allowNight: 0, allowNightParis: 0, // indemnités en € (non soumises), cochées jour par jour
   };
   const MONTH_HOURS = 151.67;
@@ -137,6 +138,12 @@
     const res = days.map(d => analyzeDay(d, settingsAt(hist, d.date))).sort((a, b) => a.date < b.date ? -1 : 1);
     let week = '', cum = 0, year = '', otYear = 0;
     for (const r of res) {
+      if (r.status === 'absent') { // congé payé ; maladie et autre : non calculés (estimation)
+        const s = r.s;
+        r.congePay = r.absence === 'conge' && s.mode === 'reel' ? s.congeHours * s.rate : 0;
+        r.congeNet = r.congePay * (1 - s.cotis / 100);
+        r.congeTax = s.tax / 100 * r.congeNet;
+      }
       if (r.status !== 'ok') continue;
       const s = r.s, thr = s.otThreshold * 60, band = s.otBand * 60;
       const wk = mondayOf(r.date);
@@ -175,10 +182,14 @@
   // Totaux d'une période [from, to]. isMonth : ajoute la base mensualisée et les retenues fixes.
   function totals(res, from, to, hist, isMonth) {
     const T = Object.fromEntries(SUM_KEYS.map(k => [k, 0]));
-    Object.assign(T, { days: 0, skipped: 0, base: 0, deductions: 0, absences: {} });
+    Object.assign(T, { days: 0, skipped: 0, base: 0, deductions: 0, absences: {}, congePay: 0 });
     for (const r of res) {
       if (r.date < from || r.date > to) continue;
-      if (r.status === 'absent') { T.absences[r.absence] = (T.absences[r.absence] || 0) + 1; continue; }
+      if (r.status === 'absent') {
+        T.absences[r.absence] = (T.absences[r.absence] || 0) + 1;
+        T.congePay += r.congePay; T.rest += r.congePay; T.restNet += r.congeNet; T.tax += r.congeTax;
+        continue;
+      }
       if (r.status !== 'ok') { T.skipped++; continue; }
       T.days++;
       SUM_KEYS.forEach(k => { T[k] += r[k]; });

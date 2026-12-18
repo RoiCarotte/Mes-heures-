@@ -1,6 +1,6 @@
 'use strict';
 const C = window.Calc;
-const VERSION = 21; // même numéro que CACHE dans sw.js (vérifié par les tests)
+const VERSION = 22; // même numéro que CACHE dans sw.js (vérifié par les tests)
 const $ = s => document.querySelector(s);
 const pad = n => String(n).padStart(2, '0');
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -274,6 +274,7 @@ function periodHtml(T, isMonth, s) {
     T.otBrut1 > 0 && [`Heures sup ${s.ot1} %`, eur(T.otBrut1)],
     T.otBrut2 > 0 && [`Heures sup ${s.ot2} %`, eur(T.otBrut2)],
     T.majo > 0 && ['Majorations nuit, dimanche, férié', eur(T.majo)],
+    T.congePay > 0 && ['Congés payés', eur(T.congePay)],
     ['Brut total', eur(T.brut), 'strong'],
     T.deductions > 0 && ['Retenues fixes', '− ' + eur(T.deductions)],
     T.allow > 0 && ['Indemnités repas et découcher (non soumises)', '+ ' + eur(T.allow)],
