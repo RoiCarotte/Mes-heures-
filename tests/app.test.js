@@ -121,6 +121,7 @@ test('appli dans le navigateur', async () => {
     assert.match(week, /Travail41 h 15/);
     assert.match(week, /Brut total760,94 €/);
     assert.match(week, /Net avant impôt606,79 €/);
+    assert.doesNotMatch(week, /sans indemnités/); // pas d'indemnités : pas de ligne
     await page.screenshot({ path: path.join(__dirname, 'totaux.png'), fullPage: true });
 
     // Hors ligne : l'appli se recharge sans réseau

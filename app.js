@@ -1,6 +1,6 @@
 'use strict';
 const C = window.Calc;
-const VERSION = 20; // même numéro que CACHE dans sw.js (vérifié par les tests)
+const VERSION = 21; // même numéro que CACHE dans sw.js (vérifié par les tests)
 const $ = s => document.querySelector(s);
 const pad = n => String(n).padStart(2, '0');
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -265,7 +265,8 @@ function periodHtml(T, isMonth, s) {
   const big = `<div class="money-hero">
     <div class="main"><span>Brut</span><strong>${eur(T.brut)}</strong></div>
     <div><span>Net avant impôt</span><strong>${eur(T.net)}</strong></div>
-    <div><span>Net après impôt</span><strong>${eur(T.netAfter)}</strong></div></div>`;
+    <div><span>Net après impôt</span><strong>${eur(T.netAfter)}</strong></div>
+    ${T.allow > 0 ? `<div class="wide-tile"><span>Net sans indemnités (après impôt)</span><strong>${eur(T.netAfter - T.allow)}</strong></div>` : ''}</div>`;
   const money = rows([
     T.base > 0 && ['Base mensualisée (151,67 h)', eur(T.base)],
     T.basePay > 0 && ['Heures de travail', eur(T.basePay)],
@@ -279,6 +280,7 @@ function periodHtml(T, isMonth, s) {
     ['Net avant impôt', eur(T.net), 'strong'],
     ['Impôt estimé', '− ' + eur(T.tax)],
     ['Net après impôt', eur(T.netAfter), 'strong'],
+    T.allow > 0 && ['Net sans indemnités (après impôt)', eur(T.netAfter - T.allow), 'strong'],
   ]);
   const hours = rows([
     ['Travail', dur(T.work)],
